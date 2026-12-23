@@ -1,90 +1,132 @@
 var campoInput = document.getElementById("buscarProducto");
 campoInput.focus();
 
+//las operaciones se envian en orden y sin congelar la pantalla, si se escanean varios
+//productos seguidos cada uno espera su turno
+let colaCaja = Promise.resolve();
+function enviaCaja(datos){
+  let envio = colaCaja.then(function(){
+    return fetch('../includes/cajas.php',{
+      method: 'POST',
+      body: datos
+    });
+  }).then(function(res){
+    if(!res.ok){
+      throw new Error('Error '+res.status);
+    }
+    return res.text();
+  });
+  //si una operacion falla no detiene a las siguientes
+  colaCaja = envio.catch(function(){});
+  return envio;
+}
+
+function errorServidor(){
+  Swal.fire(
+    'Servidor Inalcansable',
+    'Verifica tu conexion a internet',
+    'error'
+  )
+}
+
+function errorCaja(res){
+  let err = res.mensaje;
+  Swal.fire(
+    'Ha ocurrido un error',
+    'Verificar: '+err,
+    'error'
+  ).then(function(){
+    if(res.recargar == "si"){
+      location.reload();
+    }
+  })
+}
+
+function limpiaTexto(texto){
+  //algunos nombres se guardaron con sus acentos como &ntilde; primero se convierten
+  let aux = document.createElement('textarea');
+  aux.innerHTML = texto == null ? "" : texto;
+  let limpio = document.createElement('div');
+  limpio.textContent = aux.value;
+  return limpio.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function pintaTotales(totalVenta,totalArti){
+  //el total llega nulo cuando el carrito queda vacio
+  totalVenta = parseFloat(totalVenta || 0).toFixed(2);
+  document.getElementById('totalVentaProds').innerHTML = "Pagar $"+totalVenta;
+  document.getElementById("totalCobroVenta").value = totalVenta;
+  document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
+  if(totalArti !== undefined){
+    document.getElementById('numArtiVenta').innerHTML = "("+(totalArti || 0)+" Articulos)";
+    //el total cambio, el descuento se debe volver a aplicar
+    document.getElementById("descuentoVenta").value = "";
+  }
+  calculaCambio();
+}
+
+function pintaCarrito(contenido,totalVenta,totalArti){
+  document.getElementById('cantenidoProds').innerHTML = contenido;
+  pintaTotales(totalVenta,totalArti);
+}
+
+function respuestaCarrito(respuesta){
+  //respuesta de las operaciones que regresan el carrito completo
+  let res = respuesta.split("+-_-+");
+  if(res[0] == "operationSuccess"){
+    pintaCarrito(res[1],res[2],res[3]);
+  }else{
+    errorCaja({mensaje: res[1]});
+  }
+}
+
 let campoBusqueda = document.getElementById('buscarProducto');
 campoBusqueda.addEventListener('change', function(){
-  let valor = campoBusqueda.value;
+  let valor = campoBusqueda.value.trim();
 
- if(valor.trim().split("").length > 0){
-  //se tiene info
-  
+  if(valor.length > 0){
     let datos = new FormData();
     datos.append("busqueda",valor);
 
-    
-    let envio = new XMLHttpRequest();
-    envio.open('POST','../includes/cajas.php',false);
-    envio.send(datos);
-
-    if(envio.status == 200){
-      
-      let res = JSON.parse(envio.responseText);
-      // if(JSON.parse(envio.responseText)){
-
-      // }else{
-      //   console.log("mal");
-      // }
-
+    enviaCaja(datos).then(function(respuesta){
+      let res = JSON.parse(respuesta);
       if(res.status == "ok"){
-        //verificamos el numero de resultados
-        // numRes.length
         if(res.data == "operationSuccess"){
-          location.reload();
+          //se escaneo un producto, solo actualizamos el carrito
+          pintaCarrito(res.carrito.contenido,res.carrito.total,res.carrito.totalArti);
+          if(campoBusqueda.value.trim() == valor){
+            campoBusqueda.value = '';
+          }
+          campoBusqueda.focus();
         }else{
           let numRes = res.data.length;
-          // console.log(res.data);
           let contenido = '';
           for (let x = 0; x < numRes; x++) {
-            let nombre = res.data[x].nombreArticulo;
-            nombre = nombre.substring(0, 22)+"...";
-            // console.log(nombre);
-            let precio = "";
+            let nombre = limpiaTexto(res.data[x].nombreArticulo);
             let arti = res.data[x].idArticulo;
-            let precioMayoreo = "";
-            let imagen = "";
-            if(res.data[x].precioUnitario == ""){
-              precio = "NA";
-            }else{
-              precio = res.data[x].precioUnitario;
-            }
-            if(precioMayoreo = res.data[x].precioMayoreo == ""){
-              precioMayoreo = "NA";
-            }else{
-              precioMayoreo = res.data[x].precioMayoreo;
-            }
-            if(res.data[x].imgArticulo == "" || res.data[x].imgArticulo == null){
-              imagen = '../assets/images/no-image-available.jpeg';
-            }else{
-              imagen = res.data[x].imgArticulo;
-            }
-            
-            
-            //creamos los nuevos elementos del resultado
-            let auxContenido = `
+            let precio = res.data[x].precioUnitario || "NA";
+            let precioMayoreo = res.data[x].precioMayoreo || "NA";
+            let existencia = res.data[x].existenciaSucursal || 0;
+            let clr = existencia > 0 ? "" : "bg-danger-subtle";
+
+            contenido += `
             <div class='col-sm-12 col-md-6 col-lg-4'>
-              <div class='card mb-3' style='min-height:75px; !important' onclick='addCarrito(${arti})'>
-  
-                <div class='row g-0'>
-  
-                  
-                  <div class='col-md-12'>
-                    <div class='card-body pl-1 pt-0 pb-0'>
-                      <span class='card-title text-truncate mb-0' style='font-size:11px;'><strong>${nombre}</strong></span><br>
-                      <span class='card-text mb-0'>$${precio}</span><br>
-                      <span class='card-text mt-0'><small style='font-size:9px;'>Mayoreo: $${precioMayoreo}</small></span>
-                    </div>
-                  </div>
-  
+              <div class='card mb-3 ${clr}' style='min-height:75px;cursor:pointer;' onclick='addCarrito(${arti})'>
+                <div class='card-body pl-1 pt-0 pb-0'>
+                  <span class='card-title mb-0 d-block' style='font-size:11px;' title='${nombre}'><strong>${nombre}</strong></span>
+                  <span class='card-text mb-0'>$${precio}</span><br>
+                  <span class='card-text mt-0'><small style='font-size:9px;'>Mayoreo: $${precioMayoreo} | Existencia: ${existencia}</small></span>
                 </div>
-  
               </div>
             </div>`;
-            contenido = contenido+auxContenido;
           }
-          // console.log(numRes);
+          if(numRes == 0){
+            contenido = "<p class='text-center'>Sin resultados</p>";
+          }else if(numRes >= 60){
+            contenido += "<p class='text-center text-muted'>Se muestran los primeros 60 resultados, escribe mas del nombre para encontrar el producto.</p>";
+          }
           document.getElementById('resultBusqueda').innerHTML = contenido;
         }
-        
       }else{
         //error de status
         let err = res.mensaje;
@@ -94,162 +136,53 @@ campoBusqueda.addEventListener('change', function(){
           'error'
         ).then(function(){
           campoBusqueda.value = '';
-          campoBusqueda.focus;
+          campoBusqueda.focus();
         })
       }
-
-
-      // console.log(envio.responseText);
-    }else{
-      //error de comunicacion
-    }
-  
- }
-
-  
+    }).catch(errorServidor);
+  }
 })
-
 
 function addCarrito(articulo){
   //cuando el usuario de click en el elemento, este se agregara a su orden
   let datos = new FormData();
   datos.append("addArti",articulo);
+  enviaCaja(datos).then(respuestaCarrito).catch(errorServidor);
+}
 
-  let envio = new XMLHttpRequest();
-  envio.open('POST','../includes/cajas.php',false);
-  envio.send(datos);
-
-  if(envio.status == 200){
-    // let res = JSON.parse(envio.responseTex);
-    
-    let res = envio.responseText.split("+-_-+");
-    if(res[0]== "operationSuccess"){
-      let contenido = res[1];
-      let totalVenta = res[2];
-      let totalArti = res[3];
-
-      document.getElementById('cantenidoProds').innerHTML = contenido;
-      document.getElementById('totalVentaProds').innerHTML = "Pagar $"+totalVenta;
-      document.getElementById('numArtiVenta').innerHTML = "("+totalArti+" Articulos)";
-      document.getElementById("totalCobroVenta").value = totalVenta;
-      document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-    }else{
-      let err = res[1];
-      Swal.fire(
-        'Ha ocurrido un error',
-        'verificar: '+err,
-        'error'
-      )
-    }
+function pintaCantidad(prod,respuesta){
+  let res = JSON.parse(respuesta);
+  if(res.status == "ok"){
+    document.getElementById("cantVent"+prod).value = res.data.cantidadVenta;
+    document.getElementById("subTotVenta"+prod).innerHTML = "$"+parseFloat(res.data.subtotal).toFixed(2);
+    pintaTotales(res.data.totalVenta,res.data.totalArti);
   }else{
-    //error de comunicacion
-    Swal.fire(
-      'Servidor Inalcansable',
-      'Verifica tu conexion a internet',
-      'error'
-    )
+    errorCaja(res);
   }
-  
 }
 
 function addMoreProd(prodVenta){
-  let venta = prodVenta;
-
   //enviamos que agregue uno mas a la venta
   let datos = new FormData();
-  datos.append("addOneProd",venta);
-
-  let envio = new XMLHttpRequest();
-  envio.open("POST","../includes/cajas.php",false);
-  envio.send(datos);
-
-  if(envio.status == 200){
-    let res = envio.responseText;
-    res = JSON.parse(res);
-    if(res.status == "ok"){
-      let totalVenta = res.data.totalVenta;
-      let cantidadProd = res.data.cantidadVenta;
-      let subtotal = res.data.subtotal;
-      let totalArti = res.data.totalArti;
-  
-      document.getElementById("cantVent"+venta).value = cantidadProd;
-      document.getElementById("subTotVenta"+venta).innerHTML = subtotal;
-      document.getElementById("totalVentaProds").innerHTML = "Pagar $"+totalVenta;
-      document.getElementById("numArtiVenta").innerHTML = "("+totalArti+" Articulos)";
-      document.getElementById("totalCobroVenta").value = totalVenta;
-      document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-    }else{
-      //ocurrio un error realizar la operqacion
-      let err = res.mensaje;
-      Swal.fire(
-        'Ha ocurrio un error',
-        'Verificar: '+err,
-        'error'
-      )
-    }
-
-    
-    // console.log(res);
-  }else{
-    //error de comunicacion
-    Swal.fire(
-      'Ha ocurrido un error',
-      'Verificar: ',
-      'error'
-    )
-  }
+  datos.append("addOneProd",prodVenta);
+  enviaCaja(datos).then(function(respuesta){
+    pintaCantidad(prodVenta,respuesta);
+  }).catch(errorServidor);
 }
 
 function updateCantProd(campo){
-
   let valor = document.getElementById(campo).value;
 
-  if(valor >= 1){
+  if(/^[0-9]+$/.test(valor) && valor >= 1){
     let aux = campo.split("cantVent");
     let idProdVenta = aux[1];
-    // alert(valor);
-  
+
     let datos = new FormData();
     datos.append("addOneProd",idProdVenta);
     datos.append("cambioCantidad",valor);
-  
-    let envio = new XMLHttpRequest();
-    envio.open("POST","../includes/cajas.php",false);
-    envio.send(datos);
-  
-    if(envio.status == 200){
-      let res = envio.responseText;
-      res = JSON.parse(res);
-      if(res.status == "ok"){
-        let totalVenta = res.data.totalVenta;
-        let cantidadProd = res.data.cantidadVenta;
-        let subtotal = res.data.subtotal;
-        let totalArticulo = res.data.totalArti;
-    
-        // document.getElementById("cantVent"+venta).value = cantidadProd;
-        document.getElementById("subTotVenta"+idProdVenta).innerHTML = subtotal;
-        document.getElementById("totalVentaProds").innerHTML = "Pagar $"+totalVenta;
-        document.getElementById("numArtiVenta").innerHTML = "("+totalArticulo+" Articulos)";
-        document.getElementById("totalCobroVenta").value = totalVenta;
-        document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-      }else{
-        //ocurrio un error en la operacion
-        let err = res.mensaje;
-        Swal.fire(
-          'Ha ocurrio un error',
-          'Vericiar: '+err,
-          'error'
-        )
-      }
-  
-    }else{
-      //error de comunicacion
-      Swal.fire(
-        'Servidor Inalcansable',
-        'Verifica tu conexion a internet',
-        'error'
-      )
-    }
+    enviaCaja(datos).then(function(respuesta){
+      pintaCantidad(idProdVenta,respuesta);
+    }).catch(errorServidor);
   }else{
     //no se puede indicar una cantidad menor o a 1
     Swal.fire(
@@ -258,56 +191,18 @@ function updateCantProd(campo){
       'error'
     )
   }
-  
-
 }
 
 function delOneProd(prod){
   //verificaremos si la cantidad del producto es mayor a 1
   let cantidadActual = document.getElementById("cantVent"+prod).value;
-  // console.log(cantidadActual);
   if(cantidadActual >= 2){
     let datos = new FormData();
     datos.append("addOneProd",prod);
     datos.append("delOneProd","delete");
-
-    let envio = new XMLHttpRequest();
-    envio.open("POST","../includes/cajas.php",false);
-    envio.send(datos);
-
-    if(envio.status == 200){
-      let res = envio.responseText;
-      res = JSON.parse(res);
-      if(res.status == "ok"){
-        let totalVenta = res.data.totalVenta;
-        let cantidadProd = res.data.cantidadVenta;
-        let subtotal = res.data.subtotal;
-        let totalArti = res.data.totalArti;
-    
-        document.getElementById("cantVent"+prod).value = cantidadProd;
-        document.getElementById("subTotVenta"+prod).innerHTML = subtotal;
-        document.getElementById("totalVentaProds").innerHTML = "Pagar $"+totalVenta;
-        document.getElementById("numArtiVenta").innerHTML = "("+totalArti+" Articulos)";
-        document.getElementById("totalCobroVenta").value = totalVenta;
-        document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-      }else{
-        //error de operacion
-        let err = res.mensaje;
-        Swal.fire(
-          'Ha ocurrdio un error',
-          'Verificar: '+err,
-          'error'
-        )
-      }
-  
-    }else{
-      Swal.fire(
-        'Servidor Inalcansable',
-        'Verifica tu conexion a internet',
-        'error'
-      )
-    }
-
+    enviaCaja(datos).then(function(respuesta){
+      pintaCantidad(prod,respuesta);
+    }).catch(errorServidor);
   }else{
     Swal.fire(
       'Indique una cantidad valida',
@@ -321,81 +216,22 @@ function delProd(producto){
   //seccion para eliminar el producto del carrito
   let datos = new FormData();
   datos.append("delAllProd",producto);
-  
-
-  let envio = new XMLHttpRequest();
-  envio.open("POST","../includes/cajas.php",false);
-  envio.send(datos);
-
-  if(envio.status == 200){
-    // let res = JSON.parse(envio.responseTex);
-    let res = envio.responseText.split("+-_-+");
-    if(res[0]== "operationSuccess"){
-      let contenido = res[1];
-      let totalVenta = res[2];
-      let totalArti = res[3];
-      document.getElementById('cantenidoProds').innerHTML = contenido;
-      document.getElementById('totalVentaProds').innerHTML = "Pagar $"+totalVenta;
-      document.getElementById('numArtiVenta').innerHTML = "("+totalArti+" Articulos)";
-      document.getElementById("totalCobroVenta").value = totalVenta;
-      document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-
-
-    }else{
-      Swal.fire(
-        'Ha ocurrido un error',
-        'verificar: ',
-        'error'
-      )
-    }
-    
-    // console.log(res);
-  }else{
-    Swal.fire(
-      'Servidor Inalcansable',
-      'Verifica tu conexion a internet',
-      'error'
-    )
-  }
-
+  enviaCaja(datos).then(respuestaCarrito).catch(errorServidor);
 }
 
 function sendToTras(){
   //funcion para vaciar todo el carrito de compras
-
   let datos = new FormData();
   datos.append("sendToTras","confirmado");
-
-  let envia = new XMLHttpRequest();
-  envia.open("POST","../includes/cajas.php",false);
-  envia.send(datos);
-
-  if(envia.status == 200){
-    let res = JSON.parse(envia.responseText);
+  enviaCaja(datos).then(function(respuesta){
+    let res = JSON.parse(respuesta);
     if(res.status == "ok"){
       //se elimino correctamente el carrito, no decimos nada, pero mandamos los valores a 0
-      document.getElementById('cantenidoProds').innerHTML = "";
-      document.getElementById('numArtiVenta').innerHTML = "(0 Articulos)";
-      document.getElementById('totalVentaProds').innerHTML = "Pagar $0.00";
-      document.getElementById("totalCobroVenta").value = '0';
-      document.getElementById("totalVentanaCobro").innerHTML = "<strong>$0.00</strong>";
+      pintaCarrito("",0,0);
     }else{
-      //ocurrio un error al eliminar los prodcutos
-      let err = res.mensaje;
-      Swal.fire(
-        'Ha ocurrido un error',
-        'Verificar: '+err,
-        'error'
-      )
+      errorCaja(res);
     }
-  }else{
-    //error de comunicacion
-    Swal.fire(
-      'Servidor Inalcansable',
-      'Verifica tu conexion a internet',
-      'error'
-    )
-  }
+  }).catch(errorServidor);
 }
 
 function calculaDescuento(){
@@ -405,34 +241,22 @@ function calculaDescuento(){
     //para hacer este calculo lo tendremos que realizar directo en php
     let datos = new FormData();
     datos.append("porceDesc",descuento);
-
-    let envio = new XMLHttpRequest();
-    envio.open('POST','../includes/cajas.php',false);
-    envio.send(datos);
-
-    if(envio.status == 200){
-      // console.log(envio.responseText);
-      let res = JSON.parse(envio.responseText);
+    enviaCaja(datos).then(function(respuesta){
+      let res = JSON.parse(respuesta);
       if(res.status == "ok"){
-        let total = res.data;
-        document.getElementById("totalVentaProds").innerHTML = "Pagar $"+total;
-        document.getElementById("totalCobroVenta").value = total;
-        document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+total+"</strong>";
+        pintaTotales(res.data);
       }else{
-        let err = res.mensaje;
-        Swal.fire(
-          'Ha ocurrido un error',
-          'Verificar: '+err,
-          'error'
-        )
+        errorCaja(res);
       }
-    }else{
-      Swal.fire(
-        'Servidor Inalcansable',
-        'Verifica tu conexion a internet',
-        'error'
-      )
-    }
+    }).catch(errorServidor);
+  }else{
+    //se quito el descuento, regresamos el total sin descuento
+    document.getElementById("descuentoVenta").value = "";
+    let suma = 0;
+    document.querySelectorAll('#cantenidoProds [id^="subTotVenta"]').forEach(function(campo){
+      suma += parseFloat(campo.innerText.replace(/[$,]/g,'')) || 0;
+    });
+    pintaTotales(suma);
   }
 }
 
@@ -440,42 +264,27 @@ function metodoPago(campo){
   //tenemos 4 metodos de pago veremos cual esta seleccionado
   let campos = ["pagoEfectivo","pagoTarjeta","pagoTransferencia","pagoCredito"];
   for(let x = 0; x < campos.length; x++){
-    let campoSel = "img"+campos[x];
-    let element = document.getElementById(campoSel);
-    let campoInput = document.getElementById(campos[0]);
-
+    let element = document.getElementById("img"+campos[x]);
     if(campos[x] == campo){
-      //este campo esta seleccionado
-      //primero, verificamos si contiene la clase grayscale  
-      if(element.classList.contains("grayScale")){
-        //contiene la clase, se la eliminamos
-        element.classList.remove("grayScale");
-      }
+      element.classList.remove("grayScale");
     }else{
-      //ponemos la clase grayscale
+      //ponemos la clase grayscale y quitamos su monto, solo se permite un tipo de pago
       element.classList.add("grayScale");
-      //si tiene valores lo ponemos en 0
-      campoInput.value = "";
-      
+      document.getElementById(campos[x]).value = "";
     }
   }//fin del for
+  calculaCambio();
 }
 
 function calculaCambio(){
   //este metodo aplica unicamente al metodo de pago en efectivo
-
-  let montopago = parseFloat(document.getElementById("pagoEfectivo").value);
+  let montopago = parseFloat(document.getElementById("pagoEfectivo").value.replace(/[$,]/g,''));
   let totalCobro = parseFloat(document.getElementById("totalCobroVenta").value);
-  // console.log(totalCobro);
-  if(montopago > 0){
-    if(montopago >= totalCobro){
-      let cambio = montopago - totalCobro;
-      document.getElementById("cambioLabel").innerHTML = "Cambio $"+cambio;
-    }
-    
-  }else{
-
+  let cambio = 0;
+  if(montopago > totalCobro){
+    cambio = montopago - totalCobro;
   }
+  document.getElementById("cambioLabel").innerHTML = "Cambio $"+cambio.toFixed(2);
 }
 
 let btnCobro = document.getElementById("btnCobroVenta");
@@ -495,36 +304,30 @@ btnCobro.addEventListener('click', function(){
   }).then((result) => {
     if(result.isConfirmed){
       //procesamos la venta
-      //hacemos el envio de la venta
-      let montoPagoEfe = document.getElementById("pagoEfectivo").value;
-      let montoPagoTarjeta = document.getElementById("pagoTarjeta").value;
-      let montoPagoTransferencia = document.getElementById("pagoTransferencia").value;
-      let montoPagoCredito = document.getElementById("pagoCredito").value;
-      let clienteVenta = document.getElementById("clienteVenta").value;
-      let usuarioVenta = document.getElementById("vendedor").value;
-
-      let total = document.getElementById("totalCobroVenta").value;
-      let descuento = document.getElementById("descuentoVenta").value;
-      let iva = document.getElementById("ivaVenta").value;
-
       let datos = new FormData();
-      datos.append("montoPagoEfe",montoPagoEfe);
-      datos.append("montoPagoTarjeta",montoPagoTarjeta);
-      datos.append("montoPagoTransferencia",montoPagoTransferencia);
-      datos.append("montoPagoCredito",montoPagoCredito);
-      datos.append("totalPago",total);
-      datos.append("descuentoPago",descuento);
-      datos.append("ivaPago",iva);
-      datos.append("clienteVenta",clienteVenta);
-      datos.append("usuarioVenta",usuarioVenta);
+      datos.append("montoPagoEfe",document.getElementById("pagoEfectivo").value);
+      datos.append("montoPagoTarjeta",document.getElementById("pagoTarjeta").value);
+      datos.append("montoPagoTransferencia",document.getElementById("pagoTransferencia").value);
+      datos.append("montoPagoCredito",document.getElementById("pagoCredito").value);
+      datos.append("totalPago",document.getElementById("totalCobroVenta").value);
+      datos.append("descuentoPago",document.getElementById("descuentoVenta").value);
+      datos.append("ivaPago",document.getElementById("ivaVenta").value);
+      datos.append("clienteVenta",document.getElementById("clienteVenta").value);
+      datos.append("usuarioVenta",document.getElementById("vendedor").value);
 
-      let envio = new XMLHttpRequest();
-      envio.open("POST","../includes/cajas.php",false);
-      envio.send(datos);
+      //mientras se procesa no se puede volver a cobrar
+      btnCobro.disabled = true;
+      Swal.fire({
+        title: 'Procesando cobro...',
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        showConfirmButton: false,
+        didOpen: function(){ Swal.showLoading(); }
+      });
 
-      if(envio.status == 200){
-        let res = JSON.parse(envio.responseText);
-
+      enviaCaja(datos).then(function(respuesta){
+        let res = JSON.parse(respuesta);
+        btnCobro.disabled = false;
         if(res.status == "ok"){
           //mandamos a imprimir el ticket
           let ticket = res.data;
@@ -537,29 +340,104 @@ btnCobro.addEventListener('click', function(){
             location.reload();
           })
         }else{
-          //ocurrio un error
-          let err = res.mensaje;
-          Swal.fire(
-            'Ha ocurrido un error',
-            'Verificar: '+err,
-            'error'
-          )
+          errorCaja(res);
         }
-      }else{
-        //error de comunicacion
+      }).catch(function(){
+        //no sabemos si el cobro se registro, por lo que se debe revisar antes de cobrar de nuevo
+        btnCobro.disabled = false;
         Swal.fire(
-          'Servidor Inalcansable',
-          'Verifica tu conexion a internet',
+          'Sin respuesta del servidor',
+          'Se actualizara la caja. Si el carrito aparece vacio, la venta si se registro.',
           'error'
-        )
-      }
-
-    }else{
-      //cerramos el swal
-      // console.log("se cancela");
+        ).then(function(){
+          location.reload();
+        })
+      });
     }
   })
 })
+
+
+//-------- servicios listos para cobro: busqueda y orden por folio
+let listaTrabCobro = document.getElementById('listaTrabCobro');
+let filasTrabCobro = Array.from(listaTrabCobro.querySelectorAll('tr[onclick]'));
+document.getElementById('numTrabCobro').innerHTML = filasTrabCobro.length;
+
+document.getElementById('filtroTrabajo').addEventListener('input', function(){
+  let texto = this.value.trim().toLowerCase();
+  let visibles = 0;
+  filasTrabCobro.forEach(function(fila){
+    let coincide = fila.textContent.toLowerCase().includes(texto);
+    fila.style.display = coincide ? '' : 'none';
+    visibles += coincide ? 1 : 0;
+  });
+  document.getElementById('numTrabCobro').innerHTML = visibles;
+});
+
+function ordenaTrabajos(orden){
+  //las filas llegan del servidor en orden ascendente
+  let filas = orden == "desc" ? filasTrabCobro.slice().reverse() : filasTrabCobro;
+  listaTrabCobro.append(...filas);
+  document.getElementById('flechaFolio').innerHTML = orden == "desc" ? "&#9660;" : "&#9650;";
+}
+
+if(localStorage.getItem('ordenFolioCaja') == "desc"){
+  ordenaTrabajos("desc");
+}
+document.getElementById('ordenaFolio').addEventListener('click', function(){
+  let orden = localStorage.getItem('ordenFolioCaja') == "desc" ? "asc" : "desc";
+  localStorage.setItem('ordenFolioCaja',orden);
+  ordenaTrabajos(orden);
+});
+
+//-------- busqueda de clientes
+let campoCliente = document.getElementById('buscarClienteCaja');
+let resCliente = document.getElementById('resClienteCaja');
+let esperaCliente;
+campoCliente.addEventListener('input', function(){
+  clearTimeout(esperaCliente);
+  let texto = campoCliente.value.trim();
+  if(texto.length < 2){
+    resCliente.innerHTML = "";
+    return;
+  }
+  esperaCliente = setTimeout(function(){
+    let datos = new FormData();
+    datos.append('buscarClienteCaja',texto);
+    fetch('../includes/cajas.php',{
+      method: 'POST',
+      body: datos
+    }).then(function(res){
+      return res.json();
+    }).then(function(res){
+      if(texto != campoCliente.value.trim()){
+        //ya se escribio otra cosa
+        return;
+      }
+      resCliente.innerHTML = "";
+      if(res.status != "ok" || res.data.length == 0){
+        resCliente.innerHTML = "<span class='list-group-item'>Sin resultados</span>";
+        return;
+      }
+      res.data.forEach(function(cliente){
+        let opcion = document.createElement('button');
+        opcion.type = 'button';
+        opcion.className = 'list-group-item list-group-item-action py-1';
+        opcion.textContent = cliente.nombreCliente+(cliente.telefonoCliente ? " - "+cliente.telefonoCliente : "");
+        opcion.addEventListener('click', function(){
+          let select = document.getElementById('clienteVenta');
+          if(!select.querySelector('option[value="'+cliente.idClientes+'"]')){
+            select.add(new Option(cliente.nombreCliente,cliente.idClientes));
+          }
+          select.value = cliente.idClientes;
+          campoCliente.value = "";
+          resCliente.innerHTML = "";
+        });
+        resCliente.appendChild(opcion);
+      });
+    }).catch(errorServidor);
+  },300);
+});
 
 
 if(document.getElementById('modalAperturaDia')){
@@ -587,8 +465,7 @@ if(document.getElementById('modalAperturaDia')){
     let observacion = document.getElementById('observMov').value;
     let montoInicio = document.getElementById('montoMov').value;
     var pasa = 0;
-    // var envio;
-
+    
     if(observacion.length >= 5){
       //verificamos si el monto es 0
       // pasa = 1;
@@ -627,12 +504,8 @@ if(document.getElementById('modalAperturaDia')){
 
     function enviarDatosAper(){
       let datos = new FormData(document.getElementById('datosApertura'));
-      let envio = new XMLHttpRequest();
-      envio.open("POST","../includes/cajas.php",false);
-      envio.send(datos);
-      if(envio.status == 200){
-        // console.log(envio.responseText);
-        let res = JSON.parse(envio.responseText);
+      enviaCaja(datos).then(function(respuesta){
+        let res = JSON.parse(respuesta);
         if(res.status == "ok"){
           if(res.mensaje == "operationSuccess"){
             //se inserto el movimiento
@@ -660,14 +533,7 @@ if(document.getElementById('modalAperturaDia')){
             'error'
           )
         }
-      }else{
-        //error de comunicacion
-        Swal.fire(
-          'Servidor Inalcansable',
-          'Verifica tu conexion a internet',
-          'error'
-        )
-      }
+      }).catch(errorServidor);
     }
 
     
@@ -678,38 +544,7 @@ function addTrabajo(trabajo){
   //funcion para agregar al carrito un metodo de cobro
   let datos = new FormData();
   datos.append('addTrabajoCobro',trabajo);
-
-  let envio = new XMLHttpRequest();
-  envio.open('POST','../includes/cajas.php',false);
-  envio.send(datos);
-
-  if(envio.status == 200){
-    let res = envio.responseText.split("+-_-+");
-    if(res[0]== "operationSuccess"){
-      let contenido = res[1];
-      let totalVenta = res[2];
-      let totalArti = res[3];
-
-      document.getElementById('cantenidoProds').innerHTML = contenido;
-      document.getElementById('totalVentaProds').innerHTML = "Pagar $"+totalVenta;
-      document.getElementById('numArtiVenta').innerHTML = "("+totalArti+" Articulos)";
-      document.getElementById("totalCobroVenta").value = totalVenta;
-      document.getElementById("totalVentanaCobro").innerHTML = "<strong>$"+totalVenta+"</strong>";
-    }else{
-      let err = res[1];
-      Swal.fire(
-        'Ha ocurrido un error',
-        'verificar: '+err,
-        'error'
-      )
-    }
-  }else{
-    Swal.fire(
-      'Servidor Inalcansable',
-      'Verifica tu conexion a internet',
-      'error'
-    )
-  }
+  enviaCaja(datos).then(respuestaCarrito).catch(errorServidor);
 }
 
 function modPreUnit(detalleVenta){
@@ -744,34 +579,16 @@ function modPreUnit(detalleVenta){
         datos.append('detalleUpdateCaja',detalleVen);
         datos.append('montoUpdateDetalle',montoNuevo);
 
-        let envio = new XMLHttpRequest();
-        envio.open('POST','../includes/cajas.php',false);
-        envio.send(datos);
-
-        if(envio.status == 200){
-          let res = JSON.parse(envio.responseText);
+        enviaCaja(datos).then(function(respuesta){
+          let res = JSON.parse(respuesta);
           if(res.status == "ok"){
             //proceso completo
             location.reload();
           }else{
-            //ocurrio algun error
-            let err = res.mensaje;
-            Swal.fire(
-              'Ha ocurrido un error',
-              'Verificar: '+mensaje,
-              'error'
-            )
+            errorCaja(res);
           }
-        }else{
-          //error de comunicacion
-          Swal.fire(
-            'Servidor Inalcansable',
-            'Verifica tu conexion a internet',
-            'error'
-          )
-        }
+        }).catch(errorServidor);
       }
     })
   }
-  
 }

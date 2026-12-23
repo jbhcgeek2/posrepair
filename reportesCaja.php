@@ -47,6 +47,54 @@ include("includes/head.php");
 
               <div class="row">
 
+                <?php if($rolUsuario == "Administrador"){ ?>
+                <div class="col-6 col-lg-3 mb-3">
+                  <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#fff3cd;">
+                    <div class="app-card-body p-3 p-lg-4">
+                      <h5 class="stats-type mb-1">Comprobante de Ingresos (PDF)</h5>
+                    </div><!--//app-card-body-->
+                    <a class="app-card-link-mask" href="reportePeriodo.php?tipo=ingresos"></a>
+                  </div><!--//app-card-->
+                </div><!--//col-->
+
+                <?php } ?>
+
+                <div class="col-6 col-lg-3 mb-3">
+                  <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#fff3cd;">
+                    <div class="app-card-body p-3 p-lg-4">
+                      <h5 class="stats-type mb-1">Resumen de Ventas</h5>
+                    </div><!--//app-card-body-->
+                    <a class="app-card-link-mask" href="reportePeriodo.php?tipo=resumen"></a>
+                  </div><!--//app-card-->
+                </div><!--//col-->
+
+                <div class="col-6 col-lg-3 mb-3">
+                  <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#fff3cd;">
+                    <div class="app-card-body p-3 p-lg-4">
+                      <h5 class="stats-type mb-1"><?php echo $rolUsuario == "Administrador" ? "Articulos y Utilidad" : "Mis Articulos Vendidos"; ?></h5>
+                    </div><!--//app-card-body-->
+                    <a class="app-card-link-mask" href="reportePeriodo.php?tipo=articulos"></a>
+                  </div><!--//app-card-->
+                </div><!--//col-->
+
+                <div class="col-6 col-lg-3 mb-3">
+                  <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#fff3cd;">
+                    <div class="app-card-body p-3 p-lg-4">
+                      <h5 class="stats-type mb-1">Reparaciones por Cobrar</h5>
+                    </div><!--//app-card-body-->
+                    <a class="app-card-link-mask" href="reportePeriodo.php?tipo=porCobrar"></a>
+                  </div><!--//app-card-->
+                </div><!--//col-->
+
+                <div class="col-6 col-lg-3 mb-3">
+                  <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#fff3cd;">
+                    <div class="app-card-body p-3 p-lg-4">
+                      <h5 class="stats-type mb-1">Ventas Canceladas</h5>
+                    </div><!--//app-card-body-->
+                    <a class="app-card-link-mask" href="reportePeriodo.php?tipo=canceladas"></a>
+                  </div><!--//app-card-->
+                </div><!--//col-->
+
                 <div class="col-6 col-lg-3 mb-3">
                   <div class="app-card app-card-stat shadow-sm h-100" style="background-color:#e0f2f1;">
                     <div class="app-card-body p-3 p-lg-4">
@@ -142,7 +190,7 @@ include("includes/head.php");
                     <div class="app-card-body p-3 p-lg-4">
                       <h5 class="stats-type mb-1">Cancelar Ventas del Dia</h5>
                     </div><!--//app-card-body-->
-                    <a class="app-card-link-mask" href="#!" id="cancelarVentas"></a>
+                    <a class="app-card-link-mask" href="cancelarVentas.php" id="cancelarVentas"></a>
                   </div><!--//app-card-->
                 </div><!--//col-->
 
@@ -236,6 +284,27 @@ $fecha = new DateTime('first day of last month');
           </div>
         </div>
 
+
+        <!-- Campos para consultar los cierres de dia -->
+        <template id="camposCierre">
+          <input type="date" data-id="fecha_reporte" class="swal2-input">
+          <?php 
+            if($rolUsuario == "Administrador"){
+              //el administrador elige de que usuario quiere ver el cierre
+              echo "<select data-id='user_reporte' class='swal2-select'>";
+              $sqlU = "SELECT idUsuario,userName FROM USUARIOS WHERE empresaID = ? AND statusUsuario = '1' ORDER BY userName ASC";
+              $queryU = mysqli_prepare($conexion, $sqlU);
+              mysqli_stmt_bind_param($queryU,"i",$idEmpresaSesion);
+              mysqli_stmt_execute($queryU);
+              $resultU = mysqli_stmt_get_result($queryU);
+              while($fetchU = mysqli_fetch_assoc($resultU)){
+                $selU = $fetchU['idUsuario'] == $idUsuarioN ? "selected" : "";
+                echo "<option value='".$fetchU['idUsuario']."' $selU>".$fetchU['userName']."</option>";
+              }//fin del while
+              echo "</select>";
+            }
+          ?>
+        </template>
 
         <!-- Modal Inventario -->
         <div class="modal fade" id="reporteInventario" tabindex="-1" aria-labelledby="reporteInventarioLabel" aria-hidden="true">
@@ -370,7 +439,7 @@ $fecha = new DateTime('first day of last month');
           // Ejecuta el Swal y espera la respuesta del usuario
           const result = Swal.fire({
               title: 'Selecciona una fecha',
-              html: '<input type="date" id="fecha_reporte" class="swal2-input">',
+              html: document.getElementById('camposCierre').innerHTML.replaceAll('data-id','id'),
               focusConfirm: false,
               confirmButtonText: 'Aceptar',
               cancelButtonText: 'Cancelar',
@@ -381,12 +450,13 @@ $fecha = new DateTime('first day of last month');
                   if (!fecha) {
                       Swal.showValidationMessage('Por favor, selecciona una fecha');
                   }
-                  return fecha;
+                  let userCierre = document.getElementById('user_reporte');
+                  return {fecha: fecha, user: userCierre ? userCierre.value : ""};
               }
           }).then(res=>{
             if(res.isConfirmed){
-              const fechaSeleccionada = res.value;
-              window.open('reporteCierreCaja2.php?date='+fechaSeleccionada,'_blank');
+              const fechaSeleccionada = res.value.fecha;
+              window.open('reporteCierreCaja2.php?date='+fechaSeleccionada+'&user='+res.value.user,'_blank');
               Swal.fire(`Fecha seleccionada: ${fechaSeleccionada}`, '', 'success');
               // Aquí puedes enviar la fecha a tu servidor o procesarla como necesites.
             }

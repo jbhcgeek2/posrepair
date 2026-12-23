@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"> 
 <?php
-session_start();
 
 
  	include("includes/head.php");
@@ -45,94 +44,97 @@ session_start();
 					        </div><!--//app-card-header-->
 
 
-                  <div class="col-sm-12 col-md-10 offset-md-1 mt-3">
-                    <div class="row">
-                      <div class="col-sm-12 col-md-3 mb-3">
-                        <label for="buscarEstatus" class="form-label">Buscar Por Estatus</label>
-                        <select name="buscarEstatus" id="buscarEstatus" class="form-select">
-                          <option value="" selected>Seleccione...</option>
+                  <div class="px-4 mt-3">
+                    <form class="row" id="filtrosTrabajos">
+                      <div class="col-6 col-md-2 mb-3">
+                        <label for="folioTrabajo" class="form-label">Folio</label>
+                        <input type="text" inputmode="numeric" id="folioTrabajo" name="folioTrabajo" class="form-control" autocomplete="off">
+                      </div>
+                      <div class="col-6 col-md-3 mb-3">
+                        <label for="buscarEstatus" class="form-label">Estatus</label>
+                        <select name="estatusTrabajo" id="buscarEstatus" class="form-select">
+                          <option value="pendientes" selected>En Proceso y En Espera</option>
+                          <option value="">Todos</option>
                           <option value="Activo">Activo</option>
                           <option value="En Proceso">En Proceso</option>
                           <option value="En Espera">En Espera</option>
                           <option value="Finalizado">Finalizado</option>
+                          <option value="porCobrar">Finalizado sin cobrar</option>
                           <option value="Cancelado">Cancelado</option>
                         </select>
                       </div>
-                      <div class="col-sm-12 col-md-6 mb-3">
-                        <label for="clienteNombre" class="form-label">Buscar Por Cliente</label>
-                        <input type="text" id="clienteNombre" class="form-control">
+                      <div class="col-sm-12 col-md-4 mb-3">
+                        <label for="clienteNombre" class="form-label">Cliente, telefono o equipo</label>
+                        <input type="text" id="clienteNombre" name="clienteTrabajoBus" class="form-control" autocomplete="off">
                       </div>
-                    </div>
+                      <div class="col-sm-12 col-md-3 mb-3">
+                        <label for="sucursalTrabajo" class="form-label">Sucursal</label>
+                        <select name="sucursalTrabajo" id="sucursalTrabajo" class="form-select">
+                          <option value="" selected>Todas</option>
+                          <?php 
+                            $sqlSuc = "SELECT idSucursal,nombreSuc FROM SUCURSALES WHERE empresaSucID = ? ORDER BY nombreSuc ASC";
+                            $querySuc = mysqli_prepare($conexion, $sqlSuc);
+                            mysqli_stmt_bind_param($querySuc,"i",$idEmpresaSesion);
+                            mysqli_stmt_execute($querySuc);
+                            $resultSuc = mysqli_stmt_get_result($querySuc);
+                            while($fetchSuc = mysqli_fetch_assoc($resultSuc)){
+                              $idSuc = $fetchSuc['idSucursal'];
+                              $nombreSuc = $fetchSuc['nombreSuc'];
+                              echo "<option value='$idSuc'>$nombreSuc</option>";
+                            }//fin del while
+                          ?>
+                        </select>
+                      </div>
+                      <div class="col-sm-12 col-md-3 mb-3">
+                        <label for="tipoFecha" class="form-label">Buscar por fecha de</label>
+                        <select name="tipoFecha" id="tipoFecha" class="form-select">
+                          <option value="registro" selected>Registro</option>
+                          <option value="entrega">Entrega</option>
+                          <option value="termino">Termino</option>
+                          <option value="cobro">Cobro</option>
+                        </select>
+                      </div>
+                      <div class="col-6 col-md-3 mb-3">
+                        <label for="fechaIniTra" class="form-label">Desde</label>
+                        <input type="date" id="fechaIniTra" name="fechaIniTra" class="form-control">
+                      </div>
+                      <div class="col-6 col-md-3 mb-3">
+                        <label for="fechaFinTra" class="form-label">Hasta</label>
+                        <input type="date" id="fechaFinTra" name="fechaFinTra" class="form-control">
+                      </div>
+                      <div class="col-sm-12 col-md-3 mb-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary me-2">Buscar</button>
+                        <button type="button" class="btn btn-secondary" id="limpiarFiltros">Limpiar</button>
+                      </div>
+                    </form>
                   </div>
-                  
 
-                  
 					        <div class="app-card-body p-3 p-lg-4" id="contenidoSucur">
-      
+                    <p class="text-muted mb-2" id="resumenTrabajos"></p>
+                    <div class="table-responsive">
                     <table class="table table-striped">
                       <thead>
                         <tr>
                           <th>Folio</th>
                           <th>Cliente</th>
                           <th>Telefono</th>
+                          <th>Equipo</th>
                           <th>Tipo de Trabajo</th>
-                          <th>Fecha de Registro</th>
+                          <th>Sucursal</th>
+                          <th>Registro</th>
+                          <th>Entrega</th>
                           <th>Estatus</th>
                           <th>Ver</th>
                         </tr>
                       </thead>
                       <tbody id="resBusqueda">
-                        <?php
-                          // consultamos los trabajos que esten activos
-                          $sqlTra = "SELECT * FROM TRABAJOS a INNER JOIN CLIENTES b ON a.clienteID = b.idClientes 
-                          INNER JOIN SERVICIOS c ON a.servicioID = c.idServicio WHERE 
-                          a.empresaID = '$idEmpresaSesion' AND a.estatusTrabajo IN ('En Proceso','En Espera')";
-
-                          $estatus = ["Activo","En Proceso","En Espera","Finalizado","Cancelado"];
-                          $colorStatus = ["Activo"=>'badge rounded-pill text-bg-success',
-                          "En Proceso"=>'badge rounded-pill text-bg-warning',
-                          "En Espera"=>'badge rounded-pill text-bg-secondary',
-                          "Finalizado"=>'badge rounded-pill text-bg-danger',
-                          "Cancelado"=>'badge rounded-pill text-bg-dark'];
-
-                          try {
-                            $queryTra = mysqli_query($conexion, $sqlTra);
-                            if(mysqli_num_rows($queryTra) > 0){
-                              while($fetchTra = mysqli_fetch_assoc($queryTra)){
-
-                                $cliente = $fetchTra['nombreCliente'];
-                                $folio = $fetchTra['numTrabajo'];
-                                $tipoTra = $fetchTra['nombreServicio'];
-                                $fechaTra = $fetchTra['fechaTrabajo'];
-                                $fechaEntrega = $fetchTra['fechaEntrega'];
-                                $estatus = $fetchTra['estatusTrabajo'];
-                                $idTra = $fetchTra['idTrabajo'];
-                                $colorEstatus = $colorStatus[$estatus];
-                                $telCliente = $fetchTra['telefonoCliente'];
-
-                                echo "<tr>
-                                  <td>$folio</td>
-                                  <td>$cliente</td>
-                                  <td>$telCliente</td>
-                                  <td>$tipoTra</td>
-                                  <td>$fechaTra</td>
-                                  <td><span class='$colorEstatus'>$estatus</span></td>
-                                  <td>
-                                    <a href='verInfoTrabajo.php?data=$idTra' class='btn btn-primary'>Ver</a>
-                                  </td>
-                                </tr>";
-                              }//fin del while
-                            }else{
-                              //sin trabajos activos
-                            }
-                          } catch (\Throwable $th) {
-                            //throw $th;
-                          }
-                        ?>
+                        <tr><td colspan="10" class="text-center">Cargando...</td></tr>
                       </tbody>
                     </table>
-
-                    
+                    </div>
+                    <nav aria-label="Paginas de trabajos">
+                      <ul class="pagination justify-content-center flex-wrap" id="paginador"></ul>
+                    </nav>
 					        </div><!--//app-card-body-->
 				        </div><!--//app-card-->
 			        </div><!--//col-->
@@ -157,7 +159,7 @@ session_start();
     <!-- Page Specific JS -->
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
-    <script src="assets/js/verTrabajos.js"></script>
+    <script src="assets/js/verTrabajos.js?v=2"></script>
     <script src="assets/js/validaDispositivo.js"></script>
     
 </body>

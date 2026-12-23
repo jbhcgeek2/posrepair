@@ -57,11 +57,11 @@ session_start();
                     <div class="row">
                       <div class="col-sm-12 col-md-3">
                         <label for="form-label">Fecha Inicio</label>
-                        <input type="date" id="fechaIniMov" class="form-control">
+                        <input type="date" id="fechaIniMov" class="form-control" value="<?php echo date('Y-m-d'); ?>">
                       </div>
                       <div class="col-sm-12 col-md-3">
                         <label for="form-label">Fecha Fin</label>
-                        <input type="date" id="fechaFinMov" class="form-control">
+                        <input type="date" id="fechaFinMov" class="form-control" value="<?php echo date('Y-m-d'); ?>">
                       </div>
                       
                       <div class="col-sm-12 col-md-3 mt-4">
@@ -84,80 +84,8 @@ session_start();
                         </tr>
                       </thead>
                       <tbody id="bodyTableReport">
-                        <?php 
-                          //Por default consultamos la venta del dia de todas
-                          //las sucursales pero si no tiene persmisos de admin
-                          //solo podra ver las ventas de su usuario y sucursal
-                          $fecha = date('Y-m-d');
-                          $sql = "";
-                          if($rolUsuario == "Administrador"){
-                            //el administrador vera todas los movimientos de todos los usuario y todas las sucursales
-                            $sql = "SELECT *,(SELECT b.userName FROM USUARIOS b WHERE b.idUsuario = a.usuarioMov) AS usmov,
-                            (SELECT c.nombreSuc FROM SUCURSALES c WHERE c.idSucursal = a.sucursalMovID) AS sucNameMov,
-                            (SELECT d.nombreConcepto FROM CONCEPTOSMOV d WHERE d.idConcepto = a.conceptoMov) AS concepName
-                            FROM MOVCAJAS a WHERE empresaMovID = '$idEmpresaSesion' AND fechaMovimiento = '$fecha'";
-                          }elseif($rolUsuario == "Vendedor"){
-                            //solo podra ver las ventas de su usuario y sucursal
-                            $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-                            INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-                            WHERE b.fechaVenta = '$fecha' AND a.usuarioVenta = '$usuario' 
-                            AND a.sucursalID = '$idSucursalN'";
-                          }else{
-                            //el usuario encargado podra ver las ventas de todos
-                            //los usuarios, pero solo de su susucrsal
-                            $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-                            INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-                            WHERE b.fechaVenta = '$fecha' AND a.sucursalID = '$idSucursalN'";
-                          }
-
-                          try {
-                            $query = mysqli_query($conexion, $sql);
-                            $totalVenta = 0;
-                            if(mysqli_num_rows($query) > 0){
-                              while($fetch = mysqli_fetch_assoc($query)){
-                                $fechaMov = $fetch['fechaMovimiento'];
-                                $concep = $fetch['concepName'];
-                                $montoMov = $fetch['montoMov'];
-                                $tipoMov = $fetch['tipoMov'];
-                                $usuarioMov = $fetch['usmov'];
-                                $sucursalMov = $fetch['sucNameMov'];
-                                if($tipoMov == "E"){
-                                  $tipoMov = "Entrada";
-                                }else{
-                                  $tipoMov = "Salida";
-                                }
-
-                                $totalVenta = $totalVenta + $montoMov;
-
-                                $dataSuc = getSucById($sucVenta);
-                                $nombreSucVenta = json_decode($dataSuc)->dato;
-                                echo "<tr>
-                                  <td>$fechaMov</td>
-                                  <td>$concep</td>
-                                  <td>$".number_format($montoMov,2)."</td>
-                                  <td>$tipoMov</td>
-                                  <td>$usuarioMov</td>
-                                  <td>$sucursalMov</td>
-                                </tr>";
-                              }//fin del while
-                              echo "<tr>
-                              <td colspan='2' class='fw-bold' style='text-align:right'>Total</td>
-                              <td class='fw-bold'>$".number_format($totalVenta,2)."</td>
-                              <td colspan='3'> </td>
-                              </tr>";
-                            }else{
-                              //sin resultados
-                              echo "<tr>
-                              <td colspan='6' style='text-align:center;'>Sin Movimientos registradas</td>
-                              </tr>";
-                            }
-                          } catch (\Throwable $th) {
-                            //error en la consulta
-                            echo "<tr>
-                              <td colspan='6'>Error de consulta</td>
-                            </tr>";
-                          }
-                        ?>
+                        <!-- se llena al cargar la pagina desde salEntEfe.js -->
+                        <tr><td colspan="6" class="text-center">Cargando...</td></tr>
                       </tbody>
                     </table>
 
@@ -185,7 +113,7 @@ session_start();
     <!-- Page Specific JS -->
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
-    <script src="assets/js/salEntEfe.js"></script>
+    <script src="assets/js/salEntEfe.js?v=2"></script>
     <script src="assets/js/validaDispositivo.js"></script>
 </body>
 </html> 

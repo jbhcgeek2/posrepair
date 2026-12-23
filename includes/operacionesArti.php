@@ -420,6 +420,61 @@ if(!empty($_SESSION['usuarioPOS'])){
       $res = ["status"=>'error',"mensaje"=>'Ocurrio un error al consultar el articulo.'];
       echo json_encode($res);
     }
+  }elseif(!empty($_POST['histVentaArti'])){
+    //seccion para consultar el historial de ventas de un articulo
+    $idArticulo = $_POST['histVentaArti'];
+    $fechaIni = "2000-01-01";
+    $fechaFin = "2100-12-31";
+    $inicio = 0;
+    $limite = 50;
+    if(!empty($_POST['histFechaIni'])){
+      $fechaIni = $_POST['histFechaIni'];
+    }
+    if(!empty($_POST['histFechaFin'])){
+      $fechaFin = $_POST['histFechaFin'];
+    }
+    if(!empty($_POST['histInicio'])){
+      $inicio = $_POST['histInicio'];
+    }
+
+    try {
+      //primero consultamos los totales del periodo
+      $sql = "SELECT COUNT(*) AS numRegistros, SUM(a.cantidadVenta) AS totUnidades, 
+      SUM(a.subtotalVenta) AS totMonto FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
+      WHERE a.articuloID = ? AND b.empresaID = ? AND b.fechaVenta BETWEEN ? AND ?";
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"iiss",$idArticulo,$idEmprersa,$fechaIni,$fechaFin);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $totales = mysqli_fetch_assoc($result);
+
+      //ahora consultamos el detalle de las ventas
+      $sql2 = "SELECT b.idVenta,b.num_comprobante,b.fechaVenta,b.horaVenta,b.tipoPago,
+      a.cantidadVenta,a.precioUnitario,a.subtotalVenta,c.nombreSuc,d.nombreUsuario,
+      d.apPaternoUsuario,e.codigoChip FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
+      LEFT JOIN SUCURSALES c ON a.sucursalID = c.idSucursal 
+      LEFT JOIN USUARIOS d ON d.idUsuario = IF(b.usuarioVenta > 0, b.usuarioVenta, b.usuarioID) 
+      LEFT JOIN DETALLECHIP e ON a.chipID = e.idChip 
+      WHERE a.articuloID = ? AND b.empresaID = ? AND b.fechaVenta BETWEEN ? AND ? 
+      ORDER BY b.fechaVenta DESC, b.idVenta DESC, a.idDetalleVenta DESC LIMIT ?, ?";
+      $query2 = mysqli_prepare($conexion, $sql2);
+      mysqli_stmt_bind_param($query2,"iissii",$idArticulo,$idEmprersa,$fechaIni,$fechaFin,$inicio,$limite);
+      mysqli_stmt_execute($query2);
+      $result2 = mysqli_stmt_get_result($query2);
+      $datos = [];
+      $x = 0;
+      while($fetch2 = mysqli_fetch_assoc($result2)){
+        $datos[$x] = $fetch2;
+        $x++;
+      }//fin del while
+
+      $res = ['status'=>'ok','data'=>$datos,'totales'=>$totales];
+      echo json_encode($res);
+    } catch (\Throwable $th) {
+      //error al consultar el historial
+      $res = ['status'=>'error','mensaje'=>'Ocurrio un error al consultar el historial de ventas.'];
+      echo json_encode($res);
+    }
   }
 }else{
   //sin sesion

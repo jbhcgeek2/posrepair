@@ -1,3 +1,70 @@
+<?php 
+  session_start();
+  if(empty($_SESSION['usuarioPOS'])){
+    header('location:login.php');
+    exit;
+  }
+  if(empty($_GET['mes']) || empty($_GET['year'])){
+    header('location:reportesCaja.php');
+    exit;
+  }
+
+  //la informacion se toma de la conexion principal filtrando por fechas,
+  //por lo que ya no se requiere una base de datos por cada cierre
+  include('includes/conexion.php');
+
+  $idEmpresa = $_SESSION['empresaPOS'];
+  $nombresMeses = [
+    1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+    5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+    9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
+  ];
+
+  // consultamos el mes a mostrar
+  $numMes = (int)$_GET['mes'];
+  $anio = (int)$_GET['year'];
+  if($numMes < 1 || $numMes > 12 || $anio < 2000 || $anio > 2100){
+    header('location:reportesCaja.php');
+    exit;
+  }
+  $mes = str_pad($numMes, 2, '0', STR_PAD_LEFT);
+  $mesNombre = $nombresMeses[$numMes];
+  $mesAnteriorName = $numMes == 1 ? $nombresMeses[12] : $nombresMeses[$numMes - 1];
+
+  //solo se muestran meses que ya terminaron
+  if($anio."-".$mes >= date('Y-m')){
+    header('location:reportesCaja.php');
+    exit;
+  }
+
+  //verificamos que el mes tenga ventas para generar el reporte
+  $fechaIniVal = $anio."-".$mes."-01";
+  $fechaFinVal = date('Y-m-t',strtotime($fechaIniVal));
+  $sqlVal = "SELECT SUM(totalVenta) AS totalVenta FROM VENTAS 
+  WHERE empresaID = ? AND fechaVenta BETWEEN ? AND ?";
+  $queryVal = mysqli_prepare($conexion, $sqlVal);
+  mysqli_stmt_bind_param($queryVal,"iss",$idEmpresa,$fechaIniVal,$fechaFinVal);
+  mysqli_stmt_execute($queryVal);
+  $resultVal = mysqli_stmt_get_result($queryVal);
+  $fetchVal = mysqli_fetch_assoc($resultVal);
+  if($fetchVal['totalVenta'] <= 0){
+    //sin ventas no hay reporte que mostrar
+    ?>
+    <!DOCTYPE html>
+    <html lang="es">
+    <?php include('includes/head.php'); ?>
+    <body class="app">
+      <div class="container text-center py-5">
+        <h3>Sin informacion para el reporte</h3>
+        <p>No se registraron ventas en <?php echo $mesNombre." ".$anio; ?>.</p>
+        <a href="reportesCaja.php" class="btn btn-primary">Volver a Reportes</a>
+      </div>
+    </body>
+    </html>
+    <?php
+    exit;
+  }
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -80,149 +147,6 @@
   </style>
 
   <?php 
-    // consultamos el mes a mostrar
-    session_start();
-    $idEmpresa = $_SESSION['empresaPOS'];
-    // include('includes/conexion.php');
-    $mes = $_GET['mes'];
-    $anio = $_GET['year'];
-
-    // DATOPS DE CONEXION
-      if(gethostname() == "DESKTOP-AUI7NQT"){
-        $us = "root";
-        $pw = "#Tecuani.Joel";
-        $ht = "localhost";
-        // $db = "cierre agosto 25";
-      }else{
-        
-        $pw = "#Tecuani.Joel1";
-        $ht = "localhost";
-      }
-    // FIN DATOSS DE CONEXION
-
-    if(empty($_GET['mes']) || empty($_GET['year'])){
-      header('location:reportesCaja.php');
-    }else{
-      //cargamos la conexion depende del mes
-      if($mes == "04" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre022026";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_cierre042026";
-          $us = "u427759545_cierre042026";
-        }
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Febrero";
-        $mesAnteriorName = "Enero";
-      }elseif($mes == "05" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre052026";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_cierre052026";
-          $us = "u427759545_cierre052026";
-        }
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Mayo";
-        $mesAnteriorName = "Abril";
-
-      }elseif($mes == "6" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre062026";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_cierre062026";
-          $us = "u427759545_cierre062026";
-        }
-        
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Junio";
-        $mesAnteriorName = "Mayo";
-      }elseif($mes == "07" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre112025";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_postrepair";
-          $us = "u427759545_adminRepair";
-          $pw = "Af=c[KM3Kn.d7uf4*";
-
-        }
-        
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Julio";
-        $mesAnteriorName = "Junio";
-
-      }elseif($mes == "08" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre112025";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_postrepair";
-          $us = "u427759545_adminRepair";
-          $pw = "Af=c[KM3Kn.d7uf4*";
-
-        }
-        
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Agosto";
-        $mesAnteriorName = "Julio";
-      }elseif($mes == "09" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre112025";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_postrepair";
-          $us = "u427759545_adminRepair";
-          $pw = "Af=c[KM3Kn.d7uf4*";
-
-        }
-        
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Septiembre";
-        $mesAnteriorName = "Agosto";
-      }elseif($mes == "10" && $anio == "2026"){
-        if(gethostname() == "DESKTOP-AUI7NQT"){
-          $db = "u427759545_cierre112025";
-          $us = "root";
-          $pw = "#Tecuani.Joel";
-        }else{
-          $db = "u427759545_postrepair";
-          $us = "u427759545_adminRepair";
-          $pw = "Af=c[KM3Kn.d7uf4*";
-
-        }
-        
-        $conexion = mysqli_connect($ht,$us,$pw);
-        mysqli_select_db($conexion, $db)or die("No se establecio la conexion con la tabla: ".mysqli_error($conexion));
-        mysqli_set_charset($conexion, "utf8");
-        $mesNombre = "Octubre";
-        $mesAnteriorName = "Septiembre";
-      }else{
-        header('location:reportesCaja.php');
-        //reporte no cargado
-      }
-    }
-
     //Definidio de periodos
     // echo $mes." ".$anio;
     $periodo = $anio."-".$mes."-01";
@@ -246,13 +170,20 @@
     $periodoAnteriorFin = $anioAnterior."-".$mesAnterior."-".$ultimoDiaAnt;
     // echo $periodoAnteriorInicio." ".$periodoAnteriorFin;
 
+    //el reporte se basa en lo realmente cobrado (totalVenta de VENTAS). Para los desgloses,
+    //lo cobrado en cada ticket se reparte entre sus articulos segun el peso de cada subtotal
+    $campoCobrado = "(b.subtotalVenta * a.totalVenta / NULLIF((SELECT SUM(z.subtotalVenta) 
+    FROM DETALLEVENTA z WHERE z.ventaID = a.idVenta),0))";
+
     //consultamos las ventas totales del mes
-    $sql1 = "SELECT SUM(b.subTotalVenta) AS totalVenta FROM VENTAS a INNER JOIN 
-    DETALLEVENTA b ON b.ventaID = a.idVenta WHERE a.empresaID = '$idEmpresa' AND 
-    a.fechaVenta BETWEEN '$periodo' AND '$periodoFin' ";
+    $sql1 = "SELECT SUM(totalVenta) AS totalVenta FROM VENTAS WHERE empresaID = ? AND 
+    fechaVenta BETWEEN ? AND ?";
     try {
-      $query1 = mysqli_query($conexion, $sql1);
-      $fetch1 = mysqli_fetch_assoc($query1);
+      $query1 = mysqli_prepare($conexion, $sql1);
+      mysqli_stmt_bind_param($query1,"iss",$idEmpresa,$periodo,$periodoFin);
+      mysqli_stmt_execute($query1);
+      $result1 = mysqli_stmt_get_result($query1);
+      $fetch1 = mysqli_fetch_assoc($result1);
       $totalVenta = $fetch1['totalVenta'];
       $promedioDiario = $totalVenta / $ultimoDia;
       $totalVentaText = number_format($totalVenta,2);
@@ -269,7 +200,7 @@
     try {
       $query2 = mysqli_query($conexion, $sql2);
       $fetch2 = mysqli_fetch_assoc($query2);
-      $totalGasto = $fetch2['totalGasto'];
+      $totalGasto = $fetch2['totalGasto'] ?? 0;
       $totalGastoText = number_format($totalGasto,2);
 
     } catch (\Throwable $th) {
@@ -299,7 +230,7 @@
     try {
       $query4 = mysqli_query($conexion, $sql4);
       $fetch4 = mysqli_fetch_assoc($query4);
-      $totalAnterior = $fetch4['totalVenta'];
+      $totalAnterior = $fetch4['totalVenta'] ?? 0;
       $totalAnteriorText = number_format($totalAnterior,2);
     } catch (\Throwable $th) {
       //error al consultar el total anterior
@@ -366,27 +297,37 @@
       //throw $th;
     }
     // Consultamos sucursales de la empresa
-    $sql7 = "SELECT a.*, (SELECT SUM(c.subtotalVenta) FROM DETALLEVENTA c INNER JOIN 
-    VENTAS b ON c.ventaID = b.idVenta WHERE c.sucursalID = a.idSucursal AND b.fechaVenta 
-    BETWEEN '$periodo' AND '$periodoFin') as vendido FROM SUCURSALES a WHERE a.empresaSucID = '$idEmpresa' 
+    $sql7 = "SELECT s.*, (SELECT ROUND(SUM($campoCobrado),2) FROM DETALLEVENTA b INNER JOIN 
+    VENTAS a ON b.ventaID = a.idVenta WHERE b.sucursalID = s.idSucursal AND a.empresaID = ? AND a.fechaVenta 
+    BETWEEN ? AND ?) as vendido FROM SUCURSALES s WHERE s.empresaSucID = ? 
     ORDER BY vendido DESC";
     try {
-      $query7 = mysqli_query($conexion, $sql7);
+      $query7 = mysqli_prepare($conexion, $sql7);
+      mysqli_stmt_bind_param($query7,"issi",$idEmpresa,$periodo,$periodoFin,$idEmpresa);
+      mysqli_stmt_execute($query7);
+      $result7 = mysqli_stmt_get_result($query7);
+      $totalSucursales = 0;
       $sucursales = [];
       $sucursalesChar = [];
       $valoresSucChar = [];
       $listSucursales = "";
       $nSuc = 0;
       $ubicaciones = "";
-      while($fetch7 = mysqli_fetch_assoc($query7)){
+      while($fetch7 = mysqli_fetch_assoc($result7)){
+        $totalSucursales += $fetch7['vendido'];
         $sucursales[$nSuc]['nombre'] = $fetch7['nombreSuc'];
         $sucursalesChar[] = $fetch7['nombreSuc'];
         $valoresSucChar[] = $fetch7['vendido'];
         $sucursales[$nSuc]['montoVendido'] = $fetch7['vendido'];
         $nSuc++;
         $ubicaciones .= $fetch7['calleSuc'].",";
-        $listSucursales .= "<li>".$fetch7['nombreSuc'].": $".number_format($fetch7['vendido'],2)."</li>";
+        $listSucursales .= "<li>".$fetch7['nombreSuc'].": $".number_format($fetch7['vendido'] ?? 0,2)."</li>";
       }//fin del while
+      //ventas cobradas que no tienen articulos registrados, no se sabe a que sucursal pertenecen
+      $sinDetalleSuc = $totalVenta - $totalSucursales;
+      if($sinDetalleSuc >= 0.05){
+        $listSucursales .= "<li>Ventas sin detalle: $".number_format($sinDetalleSuc,2)."</li>";
+      }
 
       //GRAFICA VENTAS POR SUCURSAL
       $chartSucursales = [
@@ -429,7 +370,12 @@
       $tendencia = "negativa";
     }
     $diferencia = $totalVenta - $totalAnterior;
-    $variacion = ($diferencia / $totalAnterior) * 100;
+    if($totalAnterior > 0){
+      $variacion = ($diferencia / $totalAnterior) * 100;
+    }else{
+      //sin ventas en el mes anterior no hay contra que comparar
+      $variacion = 100;
+    }
 
 
     //consulta de reparaciones del mes
@@ -455,19 +401,25 @@
         $infoReparaciones[$nombreServicio]['cantidad']++;
         // Sumamos el total de la reparación
         $infoReparaciones[$nombreServicio]['total'] += $fetch8['costoInicial'];
-        //ordenamos por numero de reparaciones
-        uasort($infoReparaciones, function($a, $b) {
-          return $b['cantidad'] <=> $a['cantidad'];
-        });
         //contamos los trabajos por estatus
         if($fetch8['estatusTrabajo'] == "Finalizado" && !empty($fetch8['fechaCobro'])){
           $estatusTrabajos['Cobrado']++;
         }else{
+          if(!isset($estatusTrabajos[$fetch8['estatusTrabajo']])){
+            $estatusTrabajos[$fetch8['estatusTrabajo']] = 0;
+          }
           $estatusTrabajos[$fetch8['estatusTrabajo']]++;
         }
       }//fin del while
+      //ordenamos por numero de reparaciones
+      uasort($infoReparaciones, function($a, $b) {
+        return $b['cantidad'] <=> $a['cantidad'];
+      });
       // print_r($infoReparaciones);
-      $eficiencia = ($estatusTrabajos['Cobrado'] / $totRepa) * 100;
+      $eficiencia = 0;
+      if($totRepa > 0){
+        $eficiencia = ($estatusTrabajos['Cobrado'] / $totRepa) * 100;
+      }
       $cancelado = ". ";
       if($estatusTrabajos['Cancelado'] > 0){
         $cancelado = ", ademas se registraron un total de ".$estatusTrabajos['Cancelado']." servicios cancelados.";
@@ -541,17 +493,20 @@
     }
 
     //consultamos los trabajos cobrados
-    $sql9 = "SELECT * FROM VENTAS a INNER JOIN DETALLEVENTA b ON b.ventaID = a.idVenta 
+    $sql9 = "SELECT *, $campoCobrado AS montoCobrado FROM VENTAS a INNER JOIN DETALLEVENTA b ON b.ventaID = a.idVenta 
     INNER JOIN TRABAJOS c ON b.trabajoID = c.idTrabajo 
     INNER JOIN SERVICIOS d ON c.servicioID = d.idServicio
-    WHERE a.empresaID = '$idEmpresa' AND a.fechaVenta BETWEEN '$periodo' AND '$periodoFin'";
+    WHERE a.empresaID = ? AND a.fechaVenta BETWEEN ? AND ?";
     try {
-      $query9 = mysqli_query($conexion,$sql9);
+      $query9 = mysqli_prepare($conexion, $sql9);
+      mysqli_stmt_bind_param($query9,"iss",$idEmpresa,$periodo,$periodoFin);
+      mysqli_stmt_execute($query9);
+      $result9 = mysqli_stmt_get_result($query9);
       $tablaTrabajos = "";
       $totalCobrados = 0;
       $totalMontoCobro = 0;
       $trabajosCobrados = [];
-      while($fetch9 = mysqli_fetch_assoc($query9)){
+      while($fetch9 = mysqli_fetch_assoc($result9)){
         if(!isset($trabajosCobrados[$fetch9['nombreServicio']])){
           $trabajosCobrados[$fetch9['nombreServicio']] = [
             'servicios' => 0,
@@ -560,10 +515,10 @@
         }//fin del if
 
         $totalCobrados += 1;
-        $totalMontoCobro += $fetch9['totalVenta'];
+        $totalMontoCobro += $fetch9['montoCobrado'];
         $trabajosCobrados[$fetch9['nombreServicio']]['servicios']++;
-        $trabajosCobrados[$fetch9['nombreServicio']]['monto'] += $fetch9['costoFinal'];
-        $ventasTotalesReparacion += $fetch9['subtotalVenta'];
+        $trabajosCobrados[$fetch9['nombreServicio']]['monto'] += $fetch9['montoCobrado'];
+        $ventasTotalesReparacion += $fetch9['montoCobrado'];
         $numeroTotalesReparacion += $fetch9['cantidadVenta'];
         
       }//fin del while SQL9
@@ -580,22 +535,25 @@
     }
 
     //CONSULTAMOS LAS VBENTAS DE ARTICULOS
-    $sql10 = "SELECT * FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
+    $sql10 = "SELECT *, $campoCobrado AS montoCobrado FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
     INNER JOIN ARTICULOS c ON b.articuloID = c.idArticulo 
     INNER JOIN CATEGORIA d ON c.categoriaID = d.idCategoria 
-    WHERE a.empresaID = '$idEmpresa' AND a.fechaVenta BETWEEN '$periodo' AND '$periodoFin'";
+    WHERE a.empresaID = ? AND a.fechaVenta BETWEEN ? AND ?";
     try {
-      $query10 = mysqli_query($conexion, $sql10);
+      $query10 = mysqli_prepare($conexion, $sql10);
+      mysqli_stmt_bind_param($query10,"iss",$idEmpresa,$periodo,$periodoFin);
+      mysqli_stmt_execute($query10);
+      $result10 = mysqli_stmt_get_result($query10);
       $articulosVendidos = [];
       
       $categoriasVendidas = [];
       $totalArticulos = 0;
       $ingresosArticulos = 0;
-      while($fetch10 = mysqli_fetch_assoc($query10)){
+      while($fetch10 = mysqli_fetch_assoc($result10)){
         $nombreArticulo = $fetch10['nombreArticulo'];
         $nombreCategoria = $fetch10['nombreCategoria'];
         $totalArticulos += $fetch10['cantidadVenta'];
-        $ingresosArticulos += $fetch10['subtotalVenta'];
+        $ingresosArticulos += $fetch10['montoCobrado'];
         if(!isset($articulosVendidos[$nombreArticulo])){
           $articulosVendidos[$nombreArticulo] = [
             'cantidadVendida' => 0,
@@ -612,28 +570,29 @@
 
         //sumamos las cantidades
         $articulosVendidos[$nombreArticulo]['cantidadVendida'] += $fetch10['cantidadVenta'];
-        $articulosVendidos[$nombreArticulo]['montoVendido'] += $fetch10['subtotalVenta'];
+        $articulosVendidos[$nombreArticulo]['montoVendido'] += $fetch10['montoCobrado'];
         
         $categoriasVendidas[$nombreCategoria]['cantidadVendida'] += $fetch10['cantidadVenta'];
-        $categoriasVendidas[$nombreCategoria]['montoVendido'] += $fetch10['subtotalVenta'];
+        $categoriasVendidas[$nombreCategoria]['montoVendido'] += $fetch10['montoCobrado'];
 
-        uasort($categoriasVendidas, function($a, $b) {
-          return $b['cantidadVendida'] <=> $a['cantidadVendida'];
-        });
-
-        uasort($articulosVendidos, function($c, $d) {
-          return $d['cantidadVendida'] <=> $c['cantidadVendida'];
-        });
-
-        $ventasTotalesArticulos += $fetch10['subtotalVenta'];
+        $ventasTotalesArticulos += $fetch10['montoCobrado'];
         $numeroTotalesArticulosVendidos += $fetch10['cantidadVenta'];
 
       }//fin del while
+
+      uasort($categoriasVendidas, function($a, $b) {
+        return $b['cantidadVendida'] <=> $a['cantidadVendida'];
+      });
+
+      uasort($articulosVendidos, function($c, $d) {
+        return $d['cantidadVendida'] <=> $c['cantidadVendida'];
+      });
       // print_r($articulosVendidos);
 
       //Nos quedamos con el top 7 de articulos mas vendidos
       $top7 = 0;
       $top7ArticulosLabel = [];
+      $top7Cantidad = [];
       foreach ($articulosVendidos as $articuloName => $value) {
         if($top7 < 7){
           $top7ArticulosLabel[] = $articuloName;
@@ -670,7 +629,7 @@
       foreach ($categoriasVendidas as $categoria => $value) {
         // if($nCats <= 4){
           $categoriasLabels[] = $categoria;
-          $montoCatLabels[] = $value['montoVendido'];
+          $montoCatLabels[] = round($value['montoVendido'],2);
           $numCatLabels[] = $value['cantidadVendida'];
           if($nCats == 0){
             $textoCategorias .= $categoria." con un total de ".$value['cantidadVendida']." unidades vendidas, 
@@ -766,7 +725,7 @@
         'labels' => ['Articulos','Reparaciones'],
         'datasets' => [
           [
-            'data' => [$ventasTotalesArticulos,$ventasTotalesReparacion]
+            'data' => [round($ventasTotalesArticulos,2),round($ventasTotalesReparacion,2)]
           ]
         ]
       ],
@@ -774,7 +733,9 @@
     ];
     $chartArtiVSRepa  = json_encode($chartArtiVSRepa);
 
-    $ventasTotalesMes = $ventasTotalesArticulos + $ventasTotalesReparacion;
+    $ventasTotalesMes = $totalVenta;
+    //diferencia por ventas cobradas que no tienen articulos ni servicios registrados
+    $ventasSinDetalle = $totalVenta - $ventasTotalesArticulos - $ventasTotalesReparacion;
     // echo $logoEmpresa;
   ?>
 </head>
@@ -787,11 +748,11 @@
       </div>
       <div>
         <h3 class="mb-0">REPORTE FINANCIERO</h3>
-        <div class="small-muted"><?php echo $mesNombre; ?> 2025 — Talleres y ventas de accesorios</div>
+        <div class="small-muted"><?php echo $mesNombre." ".$anio; ?> — Talleres y ventas de accesorios</div>
       </div>
       <div class="ms-auto d-flex gap-2 align-items-center">
-        <div class="chip"><i class="bi bi-calendar-event"></i>&nbsp; Mes: <?php echo $mesNombre; ?> 2025</div>
-        <div class="small-muted">Última actualización: <strong id="lastUpdate">05/10/2025 - 10:30:15</strong></div>
+        <div class="chip"><i class="bi bi-calendar-event"></i>&nbsp; Mes: <?php echo $mesNombre." ".$anio; ?></div>
+        <div class="small-muted">Última actualización: <strong id="lastUpdate"><?php echo date('d/m/Y - H:i:s'); ?></strong></div>
       </div>
     </div>
 
@@ -1025,13 +986,13 @@
           <p id="textSalesByCategory" class="mt-3 text-paragraph" style="text-align:justify;">
             <?php 
               echo "El comportamiento en la venta de articulos muestra una clara tendencia 
-              en la categoria de ".$categoriasLabels[0].", posicionandola como la mas vendida 
+              en la categoria de ".($categoriasLabels[0] ?? 'N/A').", posicionandola como la mas vendida 
               del mes de ".$mesNombre.", dentro del Top 7 de articulos, mostraremos cuales 
               fueron los articulos mas vendidos independientemente de su categoria.<br> 
               Podemos observar como <strong>en primer lugar tenemos a ". 
-              $top7ArticulosLabel[0].",</strong> con un total de ".number_format($top7Cantidad[0])." 
-              unidades vendidas en el mes, <strong>en segundo lugar tenemos a ".$top7ArticulosLabel[1]."</strong> 
-              con un total de ".number_format($top7Cantidad[1])." articulos vendidos.";
+              ($top7ArticulosLabel[0] ?? 'N/A').",</strong> con un total de ".number_format($top7Cantidad[0] ?? 0)." 
+              unidades vendidas en el mes, <strong>en segundo lugar tenemos a ".($top7ArticulosLabel[1] ?? 'N/A')."</strong> 
+              con un total de ".number_format($top7Cantidad[1] ?? 0)." articulos vendidos.";
             ?>
           </p>
         </div>
@@ -1060,8 +1021,12 @@
           <!-- <canvas id="servicesVsArticlesChart" style="height:360px;"></canvas> -->
           <p id="textServicesVsItems" class="mt-3 text-paragraph" style="text-align:justify;">
             <?php 
-            $porceTaller = ($ventasTotalesReparacion/$ventasTotalesMes) * 100;
-            $porceArti = ($ventasTotalesArticulos/$ventasTotalesMes) * 100;
+            $porceTaller = 0;
+            $porceArti = 0;
+            if($ventasTotalesMes > 0){
+              $porceTaller = ($ventasTotalesReparacion/$ventasTotalesMes) * 100;
+              $porceArti = ($ventasTotalesArticulos/$ventasTotalesMes) * 100;
+            }
               echo "Durante el mes de $mesNombre, las sucursales de $nombreEmpresa registraron un total 
               de ".number_format($numeroTotalesReparacion)." servicios de taller, generando 
               ingresos de $".number_format($ventasTotalesReparacion)." En contraste, las ventas 
@@ -1076,6 +1041,9 @@
               contraste el area de taller genero el ".number_format($porceTaller,2)."% de los ingresos 
               con $".number_format($ventasTotalesReparacion,2)." provenientes de ".
               number_format($numeroTotalesReparacion)." servicios tecnicos.";
+              if($ventasSinDetalle >= 0.05){
+                echo " Ademas se cobraron $".number_format($ventasSinDetalle,2)." en ventas sin detalle registrado.";
+              }
               
             ?>
           </p>

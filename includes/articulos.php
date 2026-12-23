@@ -680,6 +680,10 @@ function setEntradaArti($precioCompra,$cantidad,$sucursal,$empresa,$articulo,$us
 
 function setSalidaArti($numComp,$tipoComp,$montoUnitario,$nArti,$idProveedor,$preCompra,$sucID,$empID,$usuario,$idProd){
   //fujncion para procesar la salida de un articulo o un chip
+  //usa su propia conexion, ya que maneja su propia transaccion
+  $conexionNueva = true;
+  //usa su propia conexion, ya que maneja su propia transaccion
+  $conexionNueva = true;
   require('conexion.php');
   $res = [];
   if(!$conexion){

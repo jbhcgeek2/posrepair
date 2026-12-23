@@ -46,7 +46,7 @@ btnBuscar.addEventListener('click', function(){
             <td>${fechaVenta}</td>
             <td>${prodName}</td>
             <td>${cantVenta}</td>
-            <td>$${totVenta}</td>
+            <td>$${parseFloat(totVenta).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
             <td>${usVenta}</td>
             <td>${sucName}</td>
             <td>
@@ -56,40 +56,36 @@ btnBuscar.addEventListener('click', function(){
             `;
           }//fin del for
           //insertamos el row de totales
-          const formattedNumber = sumaTotal.toLocaleString('en-US', { maximumFractionDigits: 2 });
+          const formattedNumber = sumaTotal.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
 
           let gastos = res.data.gastos;
           let ingresos = res.data.ingresos;
           let final = (parseFloat(sumaTotal) + parseFloat(ingresos)) - parseFloat(gastos);
 
-          gastos = gastos.toLocaleString('en-US',{maximumFractionDigits:2});
-          ingresos = ingresos.toLocaleString('en-US',{maximumFractionDigits:2});
-          final = final.toLocaleString('en-US',{maximumFractionDigits:2});
+          gastos = gastos.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+          ingresos = ingresos.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+          final = final.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
           
           tabla = tabla+`
           <tr>
             <td colspan='3' class='fw-bold' style='text-align:right'>Subtotal</td>
             <td class='fw-bold'>$${formattedNumber}</td>
-            <td></td>
-            <td></td>
+            <td colspan='3'></td>
           </tr>
           <tr>
             <td colspan='3' class='' style='text-align:right'>Otros Ingresos</td>
             <td class=''>$${ingresos}</td>
-            <td></td>
-            <td></td>
+            <td colspan='3'></td>
           </tr>
           <tr>
             <td colspan='3' class='' style='text-align:right'>Gastos</td>
             <td class=''>$${gastos}</td>
-            <td></td>
-            <td></td>
+            <td colspan='3'></td>
           </tr>
           <tr>
-            <td colspan='3' class='fw-bold' style='text-align:right'>Total Venta</td>
+            <td colspan='3' class='fw-bold' style='text-align:right'>Total Cajero</td>
             <td class='fw-bold'>$${final}</td>
-            <td></td>
-            <td></td>
+            <td colspan='3'></td>
           </tr>
           `;
 
@@ -98,8 +94,8 @@ btnBuscar.addEventListener('click', function(){
           
         }else{
           //no se tienen datos
-          tabla = `<tr>
-            <td colspan='6' style='text-align:center;'><strong>Sin Resultados</strong></td>
+          let tabla = `<tr>
+            <td colspan='7' style='text-align:center;'><strong>Sin Resultados</strong></td>
           </tr>`;
           document.getElementById('bodyTableReport').innerHTML = tabla;
         }
@@ -127,3 +123,6 @@ btnBuscar.addEventListener('click', function(){
     )
   }
 });
+
+//al entrar se muestra la informacion de la fecha inicial
+document.getElementById('btnBuscar').click();

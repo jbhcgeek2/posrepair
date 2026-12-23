@@ -1,3 +1,4 @@
+let graficaServicios = null;
 let btnFiltro = document.getElementById('btnBuscarTrabajos');
 btnFiltro.addEventListener('click', function(){
   //metodo para filtrar los trabajos
@@ -18,7 +19,6 @@ btnFiltro.addEventListener('click', function(){
     if(envio.status == 200){
       let res = JSON.parse(envio.responseText);
       if(res.status == "ok"){
-        console.log(res);
         let contenido = "";
         let texto = "Se muestran los trabajos finalizados el periodo "+fechaIni+" al "+fechaFin;
         const servicios = {};
@@ -30,7 +30,7 @@ btnFiltro.addEventListener('click', function(){
             let servicio = res.data[x].nombreServicio.toUpperCase();
             let equipo = res.data[x].tipoDispositivo+" "+res.data[x].marca+" "+res.data[x].modelo;
             equipo = equipo.toUpperCase();
-            let precio = parseFloat(res.data[x].costoFinal);
+            let precio = parseFloat(res.data[x].costoFinal || 0);
             let fechaTermino = res.data[x].fechaTermino;
             let idTrab = res.data[x].idTrabajo;
             suma = suma+precio;
@@ -68,25 +68,21 @@ btnFiltro.addEventListener('click', function(){
         document.getElementById('totalServicios').innerHTML = res.data.length;
         document.getElementById('totalCobro').innerHTML = suma.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-        const dataChar = [
-          { year: 2010, count: 10 },
-          { year: 2011, count: 20 },
-          { year: 2012, count: 15 },
-          { year: 2013, count: 25 },
-          { year: 2014, count: 22 },
-          { year: 2015, count: 30 },
-          { year: 2016, count: 28 },
-        ];
-
-        new Chart(
+        //grafica con los servicios mas realizados del periodo
+        let principales = Object.entries(servicios).sort((a,b) => b[1] - a[1]).slice(0,10);
+        if(graficaServicios){
+          graficaServicios.destroy();
+        }
+        graficaServicios = new Chart(
           document.getElementById('servicioRealizados'),
           {
             type: 'bar',
             data: {
-              labels: dataChar.map(row => row.year),
+              labels: principales.map(row => row[0]),
               datasets: [{
-                label: 'Cosa mas rara',
-                data: data.map(row => row.count)
+                label: 'Servicios realizados',
+                data: principales.map(row => row[1]),
+                backgroundColor: '#15a362'
               }]
             }
           }

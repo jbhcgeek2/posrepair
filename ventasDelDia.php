@@ -49,11 +49,11 @@ session_start();
                     <div class="row">
                       <div class="col-sm-12 col-md-3">
                         <label for="form-label">Fecha Inicio</label>
-                        <input type="date" id="fechaIni" class="form-control">
+                        <input type="date" id="fechaIni" class="form-control" value="<?php echo date('Y-m-d'); ?>">
                       </div>
                       <div class="col-sm-12 col-md-3">
                         <label for="form-label">Fecha Fin</label>
-                        <input type="date" id="fechaFin" class="form-control">
+                        <input type="date" id="fechaFin" class="form-control" value="<?php echo date('Y-m-d'); ?>">
                       </div>
                       
                       <div class="col-sm-12 col-md-3 mt-4">
@@ -77,168 +77,8 @@ session_start();
                         </tr>
                       </thead>
                       <tbody id="bodyTableReport">
-                        <?php 
-                          //Por default consultamos la venta del dia de todas
-                          //las sucursales pero si no tiene persmisos de admin
-                          //solo podra ver las ventas de su usuario y sucursal
-                          $fecha = date('Y-m-d');
-                          
-                          // $fecha = '2024-05-25';
-                          $sql = "";
-                          if($rolUsuario == "Administrador"){
-                            $sql = "SELECT *,b.trabajoID AS idTrabajo,b.sucursalID AS sucVenta FROM VENTAS a  INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-                            LEFT JOIN DETALLECHIP c ON b.chipID = c.idChip 
-                            WHERE a.fechaVenta = '$fecha' AND a.empresaID = '$idEmpresaSesion'";
-
-                            $sqlGasto = "SELECT * FROM MOVCAJAS WHERE fechaMovimiento = '$fecha' AND 
-                            empresaMovID = '$idEmpresaSesion' AND conceptoMov IN ('15','2')";
-                          }elseif($rolUsuario == "Vendedor"){
-                            //solo podra ver las ventas de su usuario y sucursal
-                            $sql = "SELECT *,a.trabajoID AS idTrabajo,a.sucursalID AS sucVenta FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-                            LEFT JOIN DETALLECHIP c ON a.chipID = c.idChip 
-                            WHERE b.fechaVenta = '$fecha' AND a.usuarioVenta = '$usuario' 
-                            AND a.sucursalID = '$idSucursalN'";
-
-                            $sqlGasto = "SELECT * FROM MOVCAJAS WHERE fechaMovimiento = '$fecha' AND 
-                            empresaMovID = '$idEmpresaSesion' AND usuarioMov = '$idUsuarioN' AND conceptoMov IN ('15','2')";
-                          }else{
-                            //el usuario encargado podra ver las ventas de todos
-                            //los usuarios, pero solo de su susucrsal
-                            // $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-                            // INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-                            // WHERE b.fechaVenta = '$fecha' AND a.sucursalID = '$idSucursalN'";
-
-                            $sql = "SELECT *,b.trabajoID AS idTrabajo,b.sucursalID AS sucVenta FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-                            LEFT JOIN DETALLECHIP c ON a.chipID = c.idChip 
-                            WHERE b.fechaVenta = '$fecha' AND a.usuarioVenta = '$usuario' 
-                            AND a.sucursalID = '$idSucursalN'";
-
-                            $sqlGasto = "SELECT * FROM MOVCAJAS WHERE fechaMovimiento = '$fecha' AND 
-                            empresaMovID = '$idEmpresaSesion' AND sucursalMovID = '$idSucursalN' AND conceptoMov IN ('15','2')";
-                          }
-
-                          $gastos = 0;
-                          $ingresos = 0;
-                          try {
-                            $queryGasto = mysqli_query($conexion, $sqlGasto);
-                            while($fetchGasto = mysqli_fetch_assoc($queryGasto)){
-                              $montoG = $fetchGasto['montoMov'];
-                              $tipoG = $fetchGasto['tipoMov']; //E o S
-                              
-                              if($tipoG == "E"){
-                                //es un ingreso extra
-                                $ingresos = $ingresos + $montoG;
-                              }else{
-                                //es un gasto
-                                $gastos = $gastos + $montoG;
-                              }
-                            }//fin del while
-                          } catch (\Throwable $th) {
-                            //throw $th;
-                          }
-
-                          try {
-                            $query = mysqli_query($conexion, $sql);
-                            $totalVenta = 0;
-                            if(mysqli_num_rows($query) > 0){
-                              while($fetch = mysqli_fetch_assoc($query)){
-                                $nombreCosa = "";
-                                $fechaVenta = $fetch['fechaVenta'];
-                                //verificamos si la venta es un producto o servicio
-                                $claseTR = "";
-                                if($fetch['articuloID'] >= 1){
-                                  //se trata de un articulo
-                                  $idProd = $fetch['articuloID'];
-                                  $sqlExt = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idProd' AND empresaID = '$idEmpresaSesion'";
-                                  $queryExt = mysqli_query($conexion, $sqlExt);
-                                  $fetchExt = mysqli_fetch_assoc($queryExt);
-                                  $nombreCosa =  $fetchExt['nombreArticulo']."<br>".$fetch['codigoChip'];
-                                  $nombreCosa = strtoupper($nombreCosa);
-                                }elseif($fetch['idTrabajo'] >= 1){
-                                  //es un servicio
-                                  $idServ = $fetch['idTrabajo'];
-                                  $sqlExt2 = "SELECT a.costoFinal,b.nombreServicio,a.marca,a.modelo 
-                                  FROM TRABAJOS a INNER JOIN SERVICIOS b ON a.servicioID = b.idServicio 
-                                  WHERE a.idTrabajo = '$idServ'";
-                                  $queryExt2 = mysqli_query($conexion, $sqlExt2);
-                                  $fetchExt2 = mysqli_fetch_assoc($queryExt2);
-                                  $nombreCosa = $fetchExt2['nombreServicio']." - ".$fetchExt2['marca']." ".$fetchExt2['modelo'];
-                                  $nombreCosa = strtoupper($nombreCosa);
-                                  $claseTR = 'table-success';
-                                }
-
-                                // $nombreprod = $fetch['nombreArticulo'];
-                                $usuarioVent = $fetch['usuarioVenta'];
-                                $sucVenta = $fetch['sucVenta'];
-                                $idVenta = $fetch['idVenta'];
-                                $cantVenta = $fetch['cantidadVenta'];
-
-                                //Verificamos si tiene descuento para mostrar el p[resupuesto total]
-                                $subtotal = floatval($fetch['subtotalVenta']);
-                                $total = "0";
-                                $descuento = floatval($fetch['descuentoVenta']);
-                                if($descuento != "0.00"){
-                                  //tiene descuento y consultraremos el total
-                                  $descu = ($descuento * $subtotal) / 100;
-                                  $total = $subtotal - $descu;
-                                }else{
-                                  //sin descuento
-                                  $total = $subtotal;
-                                }
-
-                                
-
-                                $totalVenta = $totalVenta + $total;
-
-                                $finalCajero = ($totalVenta + $ingresos) - $gastos;
-
-                                $dataSuc = getSucById($sucVenta);
-                                $nombreSucVenta = json_decode($dataSuc)->dato;
-                                echo "<tr class='$claseTR'>
-                                  <td>$fecha</td>
-                                  <td>$nombreCosa</td>
-                                  <td>$cantVenta</td>
-                                  <td>$".number_format($total,2)."</td>
-                                  <td>$usuarioVent</td>
-                                  <td>$nombreSucVenta</td>
-                                  <td>
-                                    <a target='_blank' href='print.php?t=$idVenta' class='btn btn-success'>Ver Ticket</a>
-                                  </td>
-                                </tr>";
-                              }//fin del while
-                              echo "<tr>
-                              <td colspan='3' class='fw-bold' style='text-align:right'>Subtotal</td>
-                              <td class='fw-bold'>$".number_format($totalVenta,2)."</td>
-                              <td colspan='3'> </td>
-                              </tr>
-                              <tr>
-                              <td colspan='3' class='' style='text-align:right'>Otros Ingresos</td>
-                              <td class=''>$".number_format($ingresos,2)."</td>
-                              <td colspan='3'> </td>
-                              </tr>
-                              <tr>
-                              <td colspan='3' class='' style='text-align:right'>Gastos</td>
-                              <td class=''>$".number_format($gastos,2)."</td>
-                              <td colspan='3'> </td>
-                              </tr>
-                              <tr>
-                              <td colspan='3' class='fw-bold' style='text-align:right'>Total Cajero</td>
-                              <td class='fw-bold'>$".number_format($finalCajero,2)."</td>
-                              <td colspan='3'> </td>
-                              </tr>";
-                            }else{
-                              //sin resultados
-                              echo "<tr>
-                              <td colspan='6' style='text-align:center;'>Sin ventas registradas</td>
-                              </tr>";
-                            }
-                          } catch (\Throwable $th) {
-                            //error en la consulta
-                            echo "<tr>
-                              <td colspan='6'>Error de consulta: $th</td>
-                            </tr>";
-                          }
-                        ?>
+                        <!-- se llena al cargar la pagina desde ventasDelDia.js -->
+                        <tr><td colspan="7" class="text-center">Cargando...</td></tr>
                       </tbody>
                     </table>
 
@@ -266,7 +106,7 @@ session_start();
     <!-- Page Specific JS -->
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
-    <script src="assets/js/ventasDelDia.js"></script>
+    <script src="assets/js/ventasDelDia.js?v=2"></script>
     <script src="assets/js/validaDispositivo.js"></script>
 </body>
 </html> 

@@ -154,13 +154,22 @@
                     $queryR3 = mysqli_prepare($conexion, $sqlR3);
                     mysqli_stmt_bind_param($queryR3,"i",$idChip);
                     mysqli_stmt_execute($queryR3);
+
+                    //recalculamos la existencia del chip en la sucursal
+                    $sqlR5 = "UPDATE ARTICULOSUCURSAL SET existenciaSucursal = (SELECT COUNT(*) 
+                    FROM DETALLECHIP WHERE productoID = ? AND sucursalID = ? AND empresaID = ? 
+                    AND estatusChip = 'Activo') WHERE articuloID = ? AND sucursalID = ?";
+                    $queryR5 = mysqli_prepare($conexion, $sqlR5);
+                    mysqli_stmt_bind_param($queryR5,"iiiii",$idArticuloV,$idSucursalV,
+                    $idEmpresaSesion,$idArticuloV,$idSucursalV);
+                    mysqli_stmt_execute($queryR5);
                   }else{
                     //se trata de un articuilo normal
                     $cantidad = $fetchR1['cantidadVenta'];
                     $sqlR2 = "UPDATE ARTICULOSUCURSAL SET existenciaSucursal = existenciaSucursal + ? 
                     WHERE articuloID = ? AND sucursalID = ?";
                     $queryR2 = mysqli_prepare($conexion, $sqlR2);
-                    mysqli_stmt_bind_param($queryR2, "iii",$cantidadVenta, $idArticulo,$idSucursalV);
+                    mysqli_stmt_bind_param($queryR2, "iii",$cantidadVenta, $idArticuloV,$idSucursalV);
                     mysqli_stmt_execute($queryR2);
 
                   }

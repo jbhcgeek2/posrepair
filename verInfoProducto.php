@@ -455,6 +455,63 @@ session_start();
 				        </div><!--//app-card-->
 			        </div><!--//col-->
           <hr class="my-4">
+
+          <?php 
+            if($error == "no"){
+              //seccion del historial de ventas del articulo
+              ?>
+              <div class="col-12 col-lg-12">
+                <div class="app-card app-card-chart shadow-sm">
+                  <div class="app-card-header p-3">
+                    <h4 class="app-card-title">Historial de Ventas</h4>
+                  </div><!--//app-card-header-->
+
+                  <div class="app-card-body p-3 p-lg-4">
+                    <div class="row align-items-end">
+                      <div class="col-sm-12 col-md-4 col-lg-3 mb-3">
+                        <label for="histFechaIni" class="form-label">Fecha Inicio</label>
+                        <input type="date" id="histFechaIni" class="form-control">
+                      </div>
+                      <div class="col-sm-12 col-md-4 col-lg-3 mb-3">
+                        <label for="histFechaFin" class="form-label">Fecha Fin</label>
+                        <input type="date" id="histFechaFin" class="form-control">
+                      </div>
+                      <div class="col-sm-12 col-md-4 col-lg-3 mb-3">
+                        <a href="#!" class="btn btn-primary" id="btnHistVentas">Buscar</a>
+                      </div>
+                    </div>
+
+                    <p id="histTotales" class="fw-bold"></p>
+
+                    <div class="table-responsive" style="max-height:450px; overflow-y:auto;">
+                      <table class="table table-striped">
+                        <thead>
+                          <tr>
+                            <th>Fecha</th>
+                            <th>Ticket</th>
+                            <th>Sucursal</th>
+                            <th>Vendedor</th>
+                            <th>Pago</th>
+                            <th>Cantidad</th>
+                            <th>Precio</th>
+                            <th>Subtotal</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody id="histVentasBody"></tbody>
+                      </table>
+                    </div>
+
+                    <div class="text-center mt-3">
+                      <a href="#!" class="btn btn-secondary d-none" id="btnHistMas">Ver mas ventas</a>
+                    </div>
+                  </div><!--//app-card-body-->
+                </div><!--//app-card-->
+              </div><!--//col-->
+              <hr class="my-4">
+              <?php
+            }
+          ?>
         
 
 
@@ -476,6 +533,11 @@ session_start();
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
     <script src="assets/js/updateProducto.js"></script>
+    <?php 
+      if($error == "no"){
+        echo '<script src="assets/js/historialVentasArti.js"></script>';
+      }
+    ?>
     <script src="assets/js/validaDispositivo.js"></script>
 
     <?php

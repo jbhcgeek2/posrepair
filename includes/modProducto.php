@@ -199,7 +199,7 @@ if(!empty($_SESSION['usuarioPOS'])){
     $origen = $_POST['sucOrigenDirecto'];
     $destino = $_POST['sucDestinoDirecto'];
     $fechaTras = $_POST['fechaDirecto'];
-    $hora = date('H:m:i');
+    $hora = date('H:i:s');
     $fechaHoy = date('Y-m-d');
 
     $usuario = $_SESSION['usuarioPOS'];

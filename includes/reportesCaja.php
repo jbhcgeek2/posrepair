@@ -32,191 +32,144 @@ if(!empty($_SESSION['usuarioPOS'])){
     $rolUsuario = "error";
   }
 
-  if(!empty($_POST['fechaIniBus'])){
+  if(!empty($_POST['tipoReporte'])){
+    //reportes por periodo, ver includes/reportesPeriodo.php
+    include("reportesPeriodo.php");
+    $filtros = filtrosReporte($_POST,$idEmpresaSesion,$rolUsuario,$idSucursal,$idUsuario);
+    if($filtros === false){
+      $res = ['status'=>'error','mensaje'=>'Asegurate de indicar fechas validas.'];
+      echo json_encode($res);
+    }else{
+      try {
+        $reporte = generaReporte($conexion,$_POST['tipoReporte'],$filtros);
+        if($reporte === false){
+          $res = ['status'=>'error','mensaje'=>'Reporte no disponible.'];
+        }else{
+          $res = ['status'=>'ok','data'=>$reporte,'mensaje'=>'operationComplete'];
+        }
+        echo json_encode($res);
+      } catch (\Throwable $th) {
+        $res = ['status'=>'error','mensaje'=>'Ocurrio un error al generar el reporte.'];
+        echo json_encode($res);
+      }
+    }
+  }elseif(!empty($_POST['fechaIniBus'])){
     //seccion para realizar la busqeuda de ventas por fecha
     $fechaIni = $_POST['fechaIniBus'];
     $fechaFin = $_POST['fechaFinBus'];
 
-    $sql = "";
-
-    if($rolUsuario == "Administrador"){
-      // $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-      // INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo 
-      // INNER JOIN SUCURSALES d ON a.sucursalID = d.idSucursal
-      // WHERE b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin'";
-      $sql = "SELECT * FROM VENTAS a  INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-      INNER JOIN SUCURSALES c ON b.sucursalID = c.idSucursal WHERE a.empresaID = '$idEmpresaSesion' AND 
-      (a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin')";
-      
-      $sqlGasto = "SELECT * FROM MOVCAJAS WHERE (fechaMovimiento BETWEEN '$fechaIni' AND '$fechaFin') AND
-      empresaMovID = '$idEmpresaSesion' AND conceptoMov IN ('15','2')";
-    }elseif($rolUsuario == "Vendedor"){
-      //solo podra ver las ventas de su usuario y sucursal
-      // $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-      // INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo INNER JOIN SUCURSALES d ON a.sucursalID = d.idSucursal
-      // WHERE (b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND a.usuarioVenta = '$usuario' 
-      // AND a.sucursalID = '$idSucursal'";
-      $sql = "SELECT * FROM VENTAS a  INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-      INNER JOIN SUCURSALES c ON b.sucursalID = c.idSucursal WHERE 
-      a.empresaID = '$idEmpresaSesion' AND a.usuarioID = '$idUsuario' AND (a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin')";
-
-      $sqlGasto = "SELECT * FROM MOVCAJAS WHERE (fechaMovimiento BETWEEN '$fechaIni' AND '$fechaFin') AND
-      empresaMovID = '$idEmpresaSesion' AND usuarioMov = '$idUsuario' AND conceptoMov IN ('15','2')";
-    }elseif($rolUsuario == "Encargado"){
-      //el usuario encargado podra ver las ventas de todos
-      //los usuarios, pero solo de su susucrsal
-      // $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-      // INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-      // WHERE(b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND a.sucursalID = '$idSucursal'";
-      $sql = "SELECT * FROM VENTAS a  INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-      INNER JOIN SUCURSALES c ON b.sucursalID = c.idSucursal WHERE 
-      AND a.empresaID = '$idEmpresaSesion' AND (a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin')";
-
-      $sqlGasto = "SELECT * FROM MOVCAJAS WHERE (fechaMovimiento = '$fechaIni' AND '$fechaFin') AND
-      empresaMovID = '$idEmpresaSesion' AND sucursalMovID = '$idSucursalN' AND conceptoMov IN ('15','2')";
-    }else{
-      $sql = "SELECT * FROM VENTAS a  INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-      INNER JOIN SUCURSALES c ON b.sucursalID = c.idSucursal WHERE 
-      a.empresaID = '$idEmpresaSesion' AND a.usuarioID = '$idUsuario' AND (a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin')";
-
-      $sqlGasto = "SELECT * FROM MOVCAJAS WHERE (fechaMovimiento BETWEEN '$fechaIni' AND '$fechaFin') AND
-      empresaMovID = '$idEmpresaSesion' AND usuarioMov = '$idUsuario' AND conceptoMov IN ('15','2')";
+    //el administrador ve toda la empresa, el encargado su sucursal y los demas solo sus ventas
+    $extra = "";
+    $extraGasto = "";
+    $tipos = "iss";
+    $valores = [$idEmpresaSesion,$fechaIni,$fechaFin];
+    if($rolUsuario == "Encargado"){
+      $extra = " AND b.sucursalID = ?";
+      $extraGasto = " AND sucursalMovID = ?";
+      $tipos .= "i";
+      $valores[] = $idSucursal;
+    }elseif($rolUsuario != "Administrador"){
+      $extra = " AND a.usuarioID = ?";
+      $extraGasto = " AND usuarioMov = ?";
+      $tipos .= "i";
+      $valores[] = $idUsuario;
     }
-    
+
+    //se muestra lo realmente cobrado, repartido entre los renglones de cada ticket
+    $sql = "SELECT a.idVenta,a.fechaVenta,a.tipoPago,b.cantidadVenta,b.usuarioVenta,b.articuloID,b.trabajoID,
+    c.nombreSuc,d.nombreArticulo,e.marca,e.modelo,f.nombreServicio,g.codigoChip,
+    ROUND(b.subtotalVenta * a.totalVenta / NULLIF((SELECT SUM(z.subtotalVenta) FROM DETALLEVENTA z 
+    WHERE z.ventaID = a.idVenta),0),2) AS montoCobrado 
+    FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
+    INNER JOIN SUCURSALES c ON b.sucursalID = c.idSucursal 
+    LEFT JOIN ARTICULOS d ON b.articuloID = d.idArticulo 
+    LEFT JOIN TRABAJOS e ON b.trabajoID = e.idTrabajo 
+    LEFT JOIN SERVICIOS f ON e.servicioID = f.idServicio 
+    LEFT JOIN DETALLECHIP g ON b.chipID = g.idChip 
+    WHERE a.empresaID = ? AND (a.fechaVenta BETWEEN ? AND ?) $extra ORDER BY a.idVenta ASC, b.idDetalleVenta ASC";
+
+    $sqlGasto = "SELECT montoMov,tipoMov FROM MOVCAJAS WHERE empresaMovID = ? AND 
+    (fechaMovimiento BETWEEN ? AND ?) AND conceptoMov IN ('15','2') $extraGasto";
+
     $gastos = 0;
     $ingresos = 0;
     try {
-      $queryGasto = mysqli_query($conexion, $sqlGasto);
-      while($fetchGasto = mysqli_fetch_assoc($queryGasto)){
-        $montoG = $fetchGasto['montoMov'];
-        $tipoG = $fetchGasto['tipoMov'];
-        if($tipoG == "E"){
+      $queryGasto = mysqli_prepare($conexion, $sqlGasto);
+      mysqli_stmt_bind_param($queryGasto,$tipos,...$valores);
+      mysqli_stmt_execute($queryGasto);
+      $resultGasto = mysqli_stmt_get_result($queryGasto);
+      while($fetchGasto = mysqli_fetch_assoc($resultGasto)){
+        if($fetchGasto['tipoMov'] == "E"){
           //es un ingreso extra
-          $ingresos = $ingresos + $montoG;
+          $ingresos = $ingresos + $fetchGasto['montoMov'];
         }else{
           //es un gasto
-          $gastos = $gastos + $montoG;
+          $gastos = $gastos + $fetchGasto['montoMov'];
         }
       }//fin del while
-    } catch (\Throwable $th) {
-      //throw $th;
-    }
 
-    try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) > 0){
-        $datos = [];
-        $i = 0;
-        while($fetch = mysqli_fetch_assoc($query)){
-          //verificamos si la venta fue producto o servicio
-          $nombreCosa = "";
-          if(!empty($fetch['articuloID'])){
-            //se trata de un articulo
-            $idProd = $fetch['articuloID'];
-            $sqlExt = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idProd' AND 
-            empresaID = '$idEmpresaSesion'";
-            $queryExt = mysqli_query($conexion, $sqlExt);
-            $fetchExt = mysqli_fetch_assoc($queryExt);
-            $nombreCosa =  strtoupper($fetchExt['nombreArticulo']);
-            $esServicio = "No";
-          }else{
-            //se trata de un servicio
-            $idServ = $fetch['trabajoID'];
-            $sqlExt2 = "SELECT a.costoFinal,b.nombreServicio,a.marca,a.modelo FROM TRABAJOS a 
-            INNER JOIN SERVICIOS b ON a.servicioID = b.idServicio WHERE a.idTrabajo = '$idServ' ";
-            $queryExt2 = mysqli_query($conexion, $sqlExt2);
-            $fetchExt2 = mysqli_fetch_assoc($queryExt2);
-            $nombreCosa = $fetchExt2['nombreServicio']." - ".$fetchExt2['marca']." ".$fetchExt2['modelo'];
-            $nombreCosa = strtoupper($nombreCosa);
-            $esServicio = "Si";
-          }
-          $idVenta = $fetch['idVenta'];
-          $fechaVenta = $fetch['fechaVenta'];
-          $cantidad = $fetch['cantidadVenta'];
-          $subtotal = $fetch['subtotalVenta'];
-          $usuarioVen = $fetch['usuarioVenta'];
-          $sucursalVen = $fetch['nombreSuc'];
-          $descuento = $fetch['descuentoVenta'];
-          $total = 0;
-
-          //Verificamos si la venta tiene descuento
-          if($descuento != "0.00"){
-            //tiene descuento
-            $descu = ($descuento * $subtotal) / 100;
-            $total = $subtotal - $descu;
-          }else{
-            //no tiene descuento
-            $total = $subtotal;
-          }
-          
-          
-          $cuerpo = ['venta'=>$idVenta,'producto'=>$nombreCosa,'cantidad'=>$cantidad,
-          'totalVenta'=>$total,'usuario'=>$usuarioVen,'sucursalVenta'=>$sucursalVen,
-          'fechaVenta'=>$fechaVenta,'servicio'=>$esServicio];
-          $datos['tabla'][$i] = $cuerpo;
-          $i++;
-        }//fin del while
-        $datos['gastos'] = $gastos;
-        $datos['ingresos'] = $ingresos;
-        $res = ["status"=>"ok","data"=>$datos];
-        echo json_encode($res);
-      }else{
-        //sin resultados
-        $res = ["status"=>"ok","data"=>"NoData"];
-        echo json_encode($res);
-      }
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,$tipos,...$valores);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $datos = ['tabla'=>[],'gastos'=>$gastos,'ingresos'=>$ingresos];
+      while($fetch = mysqli_fetch_assoc($result)){
+        //verificamos si la venta fue producto o servicio
+        if(!empty($fetch['articuloID'])){
+          $nombreCosa = $fetch['nombreArticulo']." ".$fetch['codigoChip'];
+          $esServicio = "No";
+        }else{
+          $nombreCosa = $fetch['nombreServicio']." - ".$fetch['marca']." ".$fetch['modelo'];
+          $esServicio = "Si";
+        }
+        $datos['tabla'][] = ['venta'=>$fetch['idVenta'],'producto'=>mb_strtoupper(trim($nombreCosa)),
+        'cantidad'=>$fetch['cantidadVenta'],'totalVenta'=>$fetch['montoCobrado'] ?? 0,'usuario'=>$fetch['usuarioVenta'],
+        'sucursalVenta'=>$fetch['nombreSuc'],'fechaVenta'=>$fetch['fechaVenta'],'tipoPago'=>$fetch['tipoPago'],
+        'servicio'=>$esServicio];
+      }//fin del while
+      $res = ["status"=>"ok","data"=>$datos];
+      echo json_encode($res);
     } catch (\Throwable $th) {
-      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar las ventas: ".$th];
+      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar las ventas."];
       echo json_encode($res);
     }
-
-  
   }elseif(!empty($_POST['fechaIniMov'])){
     //seccion para buscar movimienots de efectivo
     $fechaIniMov = $_POST['fechaIniMov'];
     $fechaFinMov = $_POST['fechaFinMov'];
-    $sql = "";
-    // echo $idEmpresaSesion;
-
-    if($rolUsuario == "Administrador"){
-      $sql = "SELECT *,(SELECT b.userName FROM USUARIOS b WHERE b.idUsuario = a.usuarioMov) AS usmov,
-      (SELECT c.nombreSuc FROM SUCURSALES c WHERE c.idSucursal = a.sucursalMovID) AS sucNameMov,
-      (SELECT d.nombreConcepto FROM CONCEPTOSMOV d WHERE d.idConcepto = a.conceptoMov) AS concepName
-      FROM MOVCAJAS a WHERE a.empresaMovID = '$idEmpresaSesion' AND (a.fechaMovimiento BETWEEN '$fechaIniMov' AND '$fechaFinMov')";
-    }elseif($rolUsuario == "Vendedor"){
-      //solo podra ver las ventas de su usuario y sucursal
-      $sql = "SELECT *,(SELECT b.userName FROM USUARIOS b WHERE b.idUsuario = a.usuarioMov) AS usmov,
-      (SELECT c.nombreSuc FROM SUCURSALES c WHERE c.idSucursal = a.sucursalMovID) AS sucNameMov,
-      (SELECT d.nombreConcepto FROM CONCEPTOSMOV d WHERE d.idConcepto = a.conceptoMov) AS concepName
-      FROM MOVCAJAS a WHERE a.empresaMovID = '$idEmpresaSesion' AND a.usuarioMov = '$idUsuario' AND (a.fechaMovimiento BETWEEN '$fechaIniMov' AND '$fechaFinMov')";
-    }else{
-      //el usuario encargado podra ver las ventas de todos
-      //los usuarios, pero solo de su susucrsal
-      $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-      INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-      WHERE(b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND a.sucursalID = '$idSucursal'";
+    $extra = "";
+    $tipos = "iss";
+    $valores = [$idEmpresaSesion,$fechaIniMov,$fechaFinMov];
+    if($rolUsuario == "Encargado"){
+      $extra = " AND a.sucursalMovID = ?";
+      $tipos .= "i";
+      $valores[] = $idSucursal;
+    }elseif($rolUsuario != "Administrador"){
+      $extra = " AND a.usuarioMov = ?";
+      $tipos .= "i";
+      $valores[] = $idUsuario;
     }
-    // echo $sql;
+
+    $sql = "SELECT a.*,b.userName AS usmov,c.nombreSuc AS sucNameMov,d.nombreConcepto AS concepName 
+    FROM MOVCAJAS a LEFT JOIN USUARIOS b ON b.idUsuario = a.usuarioMov 
+    LEFT JOIN SUCURSALES c ON c.idSucursal = a.sucursalMovID 
+    LEFT JOIN CONCEPTOSMOV d ON d.idConcepto = a.conceptoMov 
+    WHERE a.empresaMovID = ? AND (a.fechaMovimiento BETWEEN ? AND ?) $extra ORDER BY a.idMov ASC";
 
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) > 0){
-        $data = [];
-        $i = 0;
-        while($fetch = mysqli_fetch_assoc($query)){
-          $data[$i] = $fetch;
-          $i++;
-        }//fin del while
-        $res = ["status"=>"ok","data"=>$data];
-        echo json_encode($res);
-      }else{
-        //sin resultados
-        $res = ["status"=>"ok","data"=>"NoData"];
-        echo json_encode($res);
-      }
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,$tipos,...$valores);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $data = [];
+      while($fetch = mysqli_fetch_assoc($result)){
+        $data[] = $fetch;
+      }//fin del while
+      $res = ["status"=>"ok","data"=>count($data) > 0 ? $data : "NoData"];
+      echo json_encode($res);
     } catch (\Throwable $th) {
       //error al consultar los movimientos de caja
-      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar los movimientos de caja: ".$th];
+      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar los movimientos de caja."];
       echo json_encode($res);
     }
 
@@ -225,45 +178,39 @@ if(!empty($_SESSION['usuarioPOS'])){
     //seccion para buscar salidas y entrada por mercancia
     $fechaIniMerca = $_POST['fechaIniMerca'];
     $fechaFinMerca = $_POST['fechaFinMerca'];
-
-    if($rolUsuario == "Administrador"){
-      $sql = "SELECT a.idSucursal,a.nombreSuc,b.*,
-      (SELECT c.nombreArticulo FROM ARTICULOS c WHERE c.idArticulo = b.prodMov) AS nombreProdMov 
-      FROM SUCURSALES a  INNER JOIN DETALLEINGRESO b ON a.idSucursal = b.sucursalID WHERE 
-      a.empresaSucID = '$idEmpresaSesion' AND (b.fechaMov BETWEEN '$fechaIniMerca' AND '$fechaFinMerca')";
-    }elseif($rolUsuario == "Vendedor"){
-      //solo podra ver las ventas de su usuario y sucursal
-      $sql = "SELECT *,(SELECT b.userName FROM USUARIOS b WHERE b.idUsuario = a.usuarioMov) AS usmov,
-      (SELECT c.nombreSuc FROM SUCURSALES c WHERE c.idSucursal = a.sucursalMovID) AS sucNameMov,
-      (SELECT d.nombreConcepto FROM CONCEPTOSMOV d WHERE d.idConcepto = a.conceptoMov) AS concepName
-      FROM MOVCAJAS a WHERE a.empresaMovID = '$idEmpresaSesion' AND a.usuarioMov = '$idUsuario' AND (a.fechaMovimiento BETWEEN '$fechaIniMov' AND '$fechaFinMov')";
-    }else{
-      //el usuario encargado podra ver las ventas de todos
-      //los usuarios, pero solo de su susucrsal
-      $sql = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-      INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo
-      WHERE(b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND a.sucursalID = '$idSucursal'";
+    $extra = "";
+    $tipos = "iss";
+    $valores = [$idEmpresaSesion,$fechaIniMerca,$fechaFinMerca];
+    if($rolUsuario != "Administrador"){
+      //los demas usuarios solo ven los movimientos de su sucursal
+      $extra = " AND b.sucursalID = ?";
+      $tipos .= "i";
+      $valores[] = $idSucursal;
     }
 
+    $sql = "SELECT a.idSucursal,a.nombreSuc,b.*,c.nombreArticulo AS nombreProdMov 
+    FROM SUCURSALES a INNER JOIN DETALLEINGRESO b ON a.idSucursal = b.sucursalID 
+    LEFT JOIN ARTICULOS c ON c.idArticulo = b.prodMov WHERE 
+    a.empresaSucID = ? AND (b.fechaMov BETWEEN ? AND ?) $extra ORDER BY b.idDetalleIngreso ASC";
+
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) > 0){
-        $data = [];
-        $i = 0;
-        while($fetch = mysqli_fetch_assoc($query)){
-          $data[$i] = $fetch;
-          $i++;
-        }//fin del while
-        $res = ["status"=>"ok","data"=>$data];
-        echo json_encode($res);
-      }else{
-        //sin resultados
-        $res = ["status"=>"ok","data"=>"NoData"];
-        echo json_encode($res);
-      }
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,$tipos,...$valores);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $data = [];
+      while($fetch = mysqli_fetch_assoc($result)){
+        if($rolUsuario != "Administrador"){
+          //el precio de compra solo es visible para el administrador
+          $fetch['precioCompra'] = "";
+        }
+        $data[] = $fetch;
+      }//fin del while
+      $res = ["status"=>"ok","data"=>count($data) > 0 ? $data : "NoData"];
+      echo json_encode($res);
     } catch (\Throwable $th) {
       //error en la consulta de movimientos
-      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar los movimientos de mercancia: ".$th];
+      $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al consultar los movimientos de mercancia."];
       echo json_encode($res);
     }
   }elseif(!empty($_POST['fecIniUser'])){
@@ -273,53 +220,45 @@ if(!empty($_SESSION['usuarioPOS'])){
     $fechaFin = $_POST['fecFinUSer'];
     $userVenta = $_POST['repUserVent'];
 
-    // $sql = "SELECT * FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-    // INNER JOIN ARTICULOS c ON b.articuloID = c.idArticulo INNER JOIN SUCURSALES d 
-    // ON b.sucursalID = d.idSucursal WHERE a.usuarioID = '$userVenta' AND
-    // a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin'";
-
-    $sql = "SELECT * FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
-    INNER JOIN SUCURSALES d ON b.sucursalID = d.idSucursal WHERE a.usuarioVenta = '$userVenta' AND
-    a.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin'";
+    //se validan empresa y rol, y se muestra lo realmente cobrado
+    $sql = "SELECT a.idVenta,a.fechaVenta,b.cantidadVenta,b.articuloID,b.trabajoID,d.nombreSuc,c.nombreArticulo,
+    e.marca,e.modelo,f.nombreServicio,ROUND(b.subtotalVenta * a.totalVenta / NULLIF((SELECT SUM(z.subtotalVenta) 
+    FROM DETALLEVENTA z WHERE z.ventaID = a.idVenta),0),2) AS subtotalVenta 
+    FROM VENTAS a INNER JOIN DETALLEVENTA b ON a.idVenta = b.ventaID 
+    INNER JOIN SUCURSALES d ON b.sucursalID = d.idSucursal 
+    LEFT JOIN ARTICULOS c ON b.articuloID = c.idArticulo 
+    LEFT JOIN TRABAJOS e ON b.trabajoID = e.idTrabajo 
+    LEFT JOIN SERVICIOS f ON e.servicioID = f.idServicio 
+    WHERE a.empresaID = ? AND COALESCE(NULLIF(a.usuarioVenta,0),a.usuarioID) = ? AND a.fechaVenta BETWEEN ? AND ? 
+    ORDER BY a.idVenta ASC";
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) > 0){
-        $data = [];
-        $x = 0;
-        while($fetch = mysqli_fetch_assoc($query)){
-          //verificamos si es trabajo o articulo
-          $tipoV = "";
-          $data[$x] = $fetch;
-          if($fetch['articuloID'] != null){
-            //es articulo, lo consultamos
-            $idArti = $fetch['articuloID'];
-            $sqlAux2 = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idArti'";
-            $queryAux2 = mysqli_query($conexion, $sqlAux2);
-            $fetchAux2 = mysqli_fetch_assoc($queryAux2);
-            $data[$x]['dataArticulo'] = $fetchAux2;
-          }else{
-            //es trabajo, lo consultamos
-            $idTrabajo = $fetch['trabajoID'];
-            $sqlAux3 = "SELECT a.idTrabajo,a.marca,a.modelo,b.nombreServicio 
-            FROM TRABAJOS a INNER JOIN SERVICIOS b 
-            ON a.servicioID = b.idServicio WHERE a.idTrabajo = '$idTrabajo'";
-            $queryAux3 = mysqli_query($conexion, $sqlAux3);
-            $fetchAux3 = mysqli_fetch_assoc($queryAux3);
-            $data[$x]['dataTrabajo'] = $fetchAux3;
-          }
-          // $data[$x] = $fetch;
-          $x++;
+      if($rolUsuario != "Administrador"){
+        $userVenta = $idUsuario;
+      }
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"iiss",$idEmpresaSesion,$userVenta,$fechaIni,$fechaFin);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $data = [];
+      while($fetch = mysqli_fetch_assoc($result)){
+        $fila = $fetch;
+        //verificamos si es trabajo o articulo
+        if($fetch['articuloID'] != null){
+          $fila['dataArticulo'] = ['nombreArticulo'=>$fetch['nombreArticulo']];
+        }else{
+          $fila['dataTrabajo'] = ['marca'=>$fetch['marca'],'modelo'=>$fetch['modelo'],'nombreServicio'=>$fetch['nombreServicio']];
         }
+        $data[] = $fila;
+      }//fin del while
+      if(count($data) > 0){
         $res = ['status'=>'ok','data'=>$data,'mensaje'=>'operationSuccess'];
-        echo json_encode($res);
       }else{
         //sin datos
         $res = ['status'=>'ok','data'=>'noData','mensaje'=>'noData'];
-        echo json_encode($res);
       }
+      echo json_encode($res);
     } catch (\Throwable $th) {
-      //throw $th;
-      $res = ['status'=>'error','mensaje'=>'Ocurrio un error al consultar el reporte: '.$th];
+      $res = ['status'=>'error','mensaje'=>'Ocurrio un error al consultar el reporte.'];
       echo json_encode($res);
     }
   }elseif(!empty($_POST['fechaIniVen'])){
@@ -330,39 +269,27 @@ if(!empty($_SESSION['usuarioPOS'])){
 
     if($fechaFin >= $fechaIni){
       //verificamos si se indico una sucursal o todas
-      $sql = "";
-      if($sucVenta == "" || $sucVenta == "todas"){
-        //buscamos en todas las sucursales
-        // $sql = "SELECT a.articuloID,(SELECT COUNT(*) FROM DETALLEVENTA c WHERE c.articuloID = a.articuloID) AS vendidos,
-        // d.nombreArticulo FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta INNER JOIN ARTICULOS d 
-        // ON d.idArticulo = a.articuloID WHERE (b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND b.empresaID = '$idEmpresaSesion' 
-        // AND a.articuloID IS NOT NULL GROUP BY a.articuloID ORDER BY d.nombreArticulo ASC";
-        $sql = "SELECT DISTINCT(a.articuloID),c.nombreArticulo, 
-        (SELECT SUM(x.cantidadVenta) FROM DETALLEVENTA x INNER JOIN VENTAS z 
-        ON x.ventaID = z.idVenta WHERE x.articuloID = a.articuloID AND 
-        (z.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND z.empresaID = '$idEmpresaSesion') 
-        AS vendidos FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-        INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo WHERE 
-        (b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND b.empresaID = '$idEmpresaSesion'";
-      }else{
-        //buscamos por sucursal
-        // $sql = "SELECT a.articuloID,(SELECT COUNT(*) FROM DETALLEVENTA c WHERE c.articuloID = a.articuloID) AS vendidos,
-        // d.nombreArticulo FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta INNER JOIN ARTICULOS d 
-        // ON d.idArticulo = a.articuloID WHERE (b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND b.empresaID = '$idEmpresaSesion' 
-        // AND a.sucursalID = '$sucVenta' AND a.articuloID 
-        // IS NOT NULL GROUP BY a.articuloID ORDER BY d.nombreArticulo ASC";
-
-        $sql = "SELECT DISTINCT(a.articuloID),c.nombreArticulo, 
-        (SELECT SUM(x.cantidadVenta) FROM DETALLEVENTA x INNER JOIN VENTAS z 
-        ON x.ventaID = z.idVenta WHERE x.articuloID = a.articuloID AND 
-        x.sucursalID = '$sucVenta' AND (z.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin')) 
-        AS vendidos FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
-        INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo WHERE 
-        (b.fechaVenta BETWEEN '$fechaIni' AND '$fechaFin') AND a.sucursalID = '$sucVenta'";
+      $extra = "";
+      $tipos = "iss";
+      $valores = [$idEmpresaSesion,$fechaIni,$fechaFin];
+      if($sucVenta != "" && $sucVenta != "todas"){
+        $extra = " AND a.sucursalID = ?";
+        $tipos .= "i";
+        $valores[] = $sucVenta;
       }
+      $sql = "SELECT a.articuloID,c.nombreArticulo,SUM(a.cantidadVenta) AS vendidos,
+      ROUND(SUM(a.subtotalVenta * b.totalVenta / NULLIF((SELECT SUM(z.subtotalVenta) FROM DETALLEVENTA z 
+      WHERE z.ventaID = b.idVenta),0)),2) AS importe 
+      FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
+      INNER JOIN ARTICULOS c ON a.articuloID = c.idArticulo 
+      WHERE b.empresaID = ? AND (b.fechaVenta BETWEEN ? AND ?) $extra 
+      GROUP BY a.articuloID,c.nombreArticulo ORDER BY vendidos DESC, c.nombreArticulo ASC";
 
       try {
-        $query = mysqli_query($conexion, $sql);
+        $stmt = mysqli_prepare($conexion, $sql);
+        mysqli_stmt_bind_param($stmt,$tipos,...$valores);
+        mysqli_stmt_execute($stmt);
+        $query = mysqli_stmt_get_result($stmt);
         $x = 0;
         $data = [];
         while($fetch = mysqli_fetch_assoc($query)){
@@ -391,10 +318,13 @@ if(!empty($_SESSION['usuarioPOS'])){
       //buscamos
       $sql = "SELECT * FROM DETALLETRABAJO a INNER JOIN TRABAJOS c 
       ON a.trabajoID = c.idTrabajo INNER JOIN SERVICIOS d ON c.servicioID = d.idServicio
-      WHERE (a.fechaMovimiento BETWEEN '$fechaIni' AND '$fechaFin') AND a.empresaID = '$idEmpresaSesion'";
+      WHERE (a.fechaMovimiento BETWEEN ? AND ?) AND a.empresaID = ?";
 
       try {
-        $query = mysqli_query($conexion, $sql);
+        $stmt = mysqli_prepare($conexion, $sql);
+        mysqli_stmt_bind_param($stmt,"ssi",$fechaIni,$fechaFin,$idEmpresaSesion);
+        mysqli_stmt_execute($stmt);
+        $query = mysqli_stmt_get_result($stmt);
         $data = [];
         $x = 0;
         while($fetch = mysqli_fetch_assoc($query)){
@@ -422,11 +352,14 @@ if(!empty($_SESSION['usuarioPOS'])){
     if($fechaFinTrab >= $fechaIniTrab){
       
       $sql = "SELECT * FROM TRABAJOS a INNER JOIN SERVICIOS b ON 
-      a.servicioID = b.idServicio WHERE (a.fechaTermino BETWEEN '$fechaIniTrab' AND '$fechaFinTrab' )
-      AND a.empresaID = '$idEmpresaSesion' ORDER BY a.fechaTermino DESC";
+      a.servicioID = b.idServicio WHERE (a.fechaTermino BETWEEN ? AND ?)
+      AND a.empresaID = ? ORDER BY a.fechaTermino DESC";
 
       try {
-        $query = mysqli_query($conexion, $sql);
+        $stmt = mysqli_prepare($conexion, $sql);
+        mysqli_stmt_bind_param($stmt,"ssi",$fechaIniTrab,$fechaFinTrab,$idEmpresaSesion);
+        mysqli_stmt_execute($stmt);
+        $query = mysqli_stmt_get_result($stmt);
         $datos = [];
         $x = 0;
         while($fetch = mysqli_fetch_assoc($query)){

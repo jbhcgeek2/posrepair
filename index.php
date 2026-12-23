@@ -183,9 +183,36 @@ include("includes/head.php");
 
 				<!--  -->
 				<?php 
-					$fechaLimite = "2026-11-08";
+					//el aviso se muestra solo los primeros 8 dias de cada mes, con el reporte del mes anterior
+					$fechaLimite = date('Y-m')."-08";
 					$fechaHoy2 = date('Y-m-d');
+					$fechaRepIni = date('Y-m-d', strtotime('first day of last month'));
+					$fechaRepFin = date('Y-m-t', strtotime($fechaRepIni));
+					$mesReporte = date('m', strtotime($fechaRepIni));
+					$anioReporte = date('Y', strtotime($fechaRepIni));
+					$nombresMeses = [
+						1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+						5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+						9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
+					];
+					$ventasReporte = 0;
 					if($fechaHoy2 <= $fechaLimite && $rolUsuario == "Administrador"){
+						//verificamos que ya exista informacion para el reporte
+						$sqlRep = "SELECT SUM(totalVenta) AS totalVenta FROM VENTAS 
+						WHERE empresaID = ? AND fechaVenta BETWEEN ? AND ?";
+						try {
+							$queryRep = mysqli_prepare($conexion, $sqlRep);
+							mysqli_stmt_bind_param($queryRep,"iss",$idEmpresaSesion,$fechaRepIni,$fechaRepFin);
+							mysqli_stmt_execute($queryRep);
+							$resultRep = mysqli_stmt_get_result($queryRep);
+							$fetchRep = mysqli_fetch_assoc($resultRep);
+							$ventasReporte = $fetchRep['totalVenta'];
+						} catch (\Throwable $th) {
+							//si falla la consulta no mostramos el aviso
+							$ventasReporte = 0;
+						}
+					}
+					if($ventasReporte > 0){
 						?>
 						<div class="card border mx-auto position-relative mb-3"
 							style="max-width: 420px; border-width: 0.5px !important; border-radius: 12px;">
@@ -212,12 +239,11 @@ include("includes/head.php");
 											</div>
 
 											<p class="text-secondary mb-3" style="font-size: 13px; line-height: 1.5;">
-												Tu reporte de <span class="text-primary fw-semibold">Octubre</span> ya está disponible.<br>
-												Ademas se integra la cancelacion de ventas
+												Tu reporte de <span class="text-primary fw-semibold"><?php echo $nombresMeses[(int)$mesReporte]." ".$anioReporte; ?></span> ya está disponible.
 											</p>
 
 											<div class="d-flex gap-2">
-												<a href="cierreMes.php?mes=10&year=2026" target="_blank" class="btn btn-sm"
+												<a href="cierreMes.php?mes=<?php echo $mesReporte; ?>&year=<?php echo $anioReporte; ?>" target="_blank" class="btn btn-sm"
 													style="font-size: 12px; background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); border: none; border-radius: 6px;">
 													Ver reporte <i class="bi bi-arrow-right ms-1"></i>
 												</a>

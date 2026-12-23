@@ -17,7 +17,7 @@ function existeApertura($usuario,$sucursal,$empresa){
 
   try {
     $query = mysqli_query($conexion, $sql);
-    if(mysqli_num_rows($query) == 1){
+    if(mysqli_num_rows($query) >= 1){
       $res = ["status"=>"ok","mensaje"=>"DataOk"];
       return json_encode($res);
     }else{
@@ -152,7 +152,7 @@ function existeCierre($fecha,$usuario,$sucursal){
   conceptoMov = '4' AND sucursalMovID = '$sucursal'";
   try {
     $query = mysqli_query($conexion, $sql);
-    if(mysqli_num_rows($query) == 1){
+    if(mysqli_num_rows($query) >= 1){
       //ya existe el cierre
       $res = ["status"=>"ok","mensaje"=>"cierreExiste"];
       return json_encode($res);

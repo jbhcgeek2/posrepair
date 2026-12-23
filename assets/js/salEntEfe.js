@@ -17,13 +17,13 @@ btnMovs.addEventListener('click', function(){
     
     if(envio.status == 200){
       let res = JSON.parse(envio.responseText);
-      console.log(res);
       if(res.status == "ok"){
         //se consulto bien, ahora verificamos si tiene datos
         let tabla = '';
         if(res.data != "NoData"){
           //creamos el for de datos
-          let sumaTotal = 0;
+          let sumaEntrada = 0;
+          let sumaSalida = 0;
           for (let i = 0; i < res.data.length; i++) {
             // console.log(res.data);
             let auxRes = res.data;
@@ -38,11 +38,11 @@ btnMovs.addEventListener('click', function(){
             if(tipoMov == "E"){
               auxTipoMov = "Entrada";
               // classAux = "table-success";
-              sumaTotal = parseFloat(sumaTotal) + parseFloat(montoMov);
+              sumaEntrada = sumaEntrada + parseFloat(montoMov);
             }else{
               auxTipoMov = "Salida";
               // classAux = "table-danger";
-              sumaTotal = parseFloat(sumaTotal) + parseFloat(montoMov);
+              sumaSalida = sumaSalida + parseFloat(montoMov);
             }
 
             
@@ -51,7 +51,7 @@ btnMovs.addEventListener('click', function(){
             <tr class='${classAux}'>
               <td>${fechaMov}</td>
               <td>${concepName}</td>
-              <td>${montoMov}</td>
+              <td>$${parseFloat(montoMov).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
               <td>${auxTipoMov}</td>
               <td>${userMov}</td>
               <td>${sucMov}</td>
@@ -59,16 +59,17 @@ btnMovs.addEventListener('click', function(){
             `;
           }//fin del for
 
-          //  const formattedNumber = sumaTotal.toLocaleString('en-US', { maximumFractionDigits: 2 });
-          // tabla = tabla+`
-          // <tr>
-          //   <td colspan='2' class='fw-bold' style='text-align:right'>Total Venta</td>
-          //   <td class='fw-bold'>$${formattedNumber}</td>
-          //   <td></td>
-          //   <td></td>
-          //   <td></td>
-          // </tr>
-          // `;
+          let formato = {minimumFractionDigits:2,maximumFractionDigits:2};
+          tabla = tabla+`
+          <tr class='fw-bold'>
+            <td colspan='2' style='text-align:right'>Entradas</td>
+            <td colspan='4'>$${sumaEntrada.toLocaleString('en-US',formato)}</td>
+          </tr>
+          <tr class='fw-bold'>
+            <td colspan='2' style='text-align:right'>Salidas</td>
+            <td colspan='4'>$${sumaSalida.toLocaleString('en-US',formato)}</td>
+          </tr>
+          `;
         }else{
           //no se tienen datos
           tabla = `<tr>
@@ -103,3 +104,6 @@ btnMovs.addEventListener('click', function(){
     )
   }
 })
+
+//al entrar se muestra la informacion de la fecha inicial
+document.getElementById('btnBuscarMovs').click();

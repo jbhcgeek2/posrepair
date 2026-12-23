@@ -15,6 +15,7 @@ error_reporting(E_ALL);
     include("includes/articulos.php");
     include("includes/cliente.php");
     include("includes/operacionesCaja.php");
+    include("includes/ventas.php");
 
     $empresa = datoEmpresaSesion($usuario,"id");
     $idEmprersa = json_decode($empresa)->dato;
@@ -212,30 +213,35 @@ error_reporting(E_ALL);
                 <hr class="my-4">
 
                 <!-- Seccion para cobrar trabajos -->
-                <h4 class="app-card-title">Servicios listo para cobro</h4>
+                <h4 class="app-card-title">Servicios listo para cobro <span class="badge text-bg-secondary" id="numTrabCobro"></span></h4>
+                <input type="text" id="filtroTrabajo" class="form-control form-control-sm mb-2" autocomplete="off" 
+                placeholder="Buscar por folio, cliente, telefono o equipo">
                 <div style="max-height:250px;overflow-y: scroll;">
 
                 <table class="table table-striped">
                   <thead>
                     <tr>
-                      <th scope="col">Folios</th>
+                      <th scope="col" id="ordenaFolio" style="cursor:pointer;" title="Cambiar el orden">Folios <span id="flechaFolio">&#9650;</span></th>
                       <th scope="col">Cliente</th>
                       <th scope="col">Telefono</th>
                       <th scope="col">Dispositivo</th>
                       <th scope="col">Monto</th>
                     </tr>
                   </thead>
-                  <tbody >
+                  <tbody id="listaTrabCobro">
                     <?php 
                       //consultaremos los trabajos que estan listos para su cobro
-                      // $sqlTrab = "SELECT a.*,b.nombreCliente FROM TRABAJOS a INNER JOIN CLIENTES b 
-                      // ON a.clienteID = b.idClientes WHERE a.sucursalID = '$idSucursal' AND 
-                      // a.empresaID = '$idEmpresaSesion' AND a.fechaTermino != '0000-00-00' AND a.estatusTrabajo = 'Finalizado'";
-                      $sqlTrab = "SELECT a.*,b.nombreCliente,b.telefonoCliente FROM TRABAJOS a INNER JOIN CLIENTES b 
-                      ON a.clienteID = b.idClientes WHERE a.empresaID = '$idEmpresaSesion' 
-                      AND a.fechaTermino IS NOT NULL AND a.fechaCobro IS NULL AND a.estatusTrabajo = 'Finalizado'";
+                      //ordenados segun su folio
+                      $sqlTrab = "SELECT a.idTrabajo,a.numTrabajo,a.tipoDispositivo,a.marca,a.modelo,a.costoFinal,a.anticipo,
+                      b.nombreCliente,b.telefonoCliente FROM TRABAJOS a INNER JOIN CLIENTES b 
+                      ON a.clienteID = b.idClientes WHERE a.empresaID = ? 
+                      AND a.fechaTermino IS NOT NULL AND a.fechaCobro IS NULL AND a.estatusTrabajo = 'Finalizado' 
+                      ORDER BY CAST(a.numTrabajo AS UNSIGNED) ASC";
                       try {
-                        $queryTrab = mysqli_query($conexion, $sqlTrab);
+                        $stmtTrab = mysqli_prepare($conexion, $sqlTrab);
+                        mysqli_stmt_bind_param($stmtTrab,"i",$idEmpresaSesion);
+                        mysqli_stmt_execute($stmtTrab);
+                        $queryTrab = mysqli_stmt_get_result($stmtTrab);
                         if(mysqli_num_rows($queryTrab) > 0){
                           while($fetchTrab = mysqli_fetch_assoc($queryTrab)){
 
@@ -276,80 +282,7 @@ error_reporting(E_ALL);
                 <div class="d-none d-lg-block">
                 <div class="row m-1" id="resultBusqueda" style="height: 500px; overflow-y:scroll;">
 
-                  <?php 
-                    //consultamos el listado de productos
-                    $prods = getProductosEmpresa($idEmpresaSesion);
-                    $prods = json_decode($prods);
-                    // print_r($prods);
-                    $maxProds = 0;
-                    
-
-                    // if($prods->mensaje == "operationSuccess"){
-                    // if(count($prods->data) >20){
-                    //   $maxProds = 20;
-                    // }else{
-                    //   $maxProds = count($prods->data);
-                    // }
-                    //   for($x = 0; $x < $maxProds; $x++){
-                    //     $nombreprod = $prods->data[$x]->nombreArticulo;
-                    //     $precio = $prods->data[$x]->precioUnitario;
-                    //     $precioMayo = $prods->data[$x]->precioMayoreo;
-                    //     $arti = $prods->data[$x]->idArticulo;
-                    //     $maxLongitud = 22; // Longitud máxima deseada
-
-                    //     $existencia = getArtiSucursal($idSucursal,$arti);
-                    //     $numArti = json_decode($existencia)->data;
-                    //     // echo $numArti;
-                    //     // print_r($existencia);
-
-                    //     if($numArti > 0 || $numArti != null){
-                    //       if (strlen($nombreprod) > $maxLongitud) {
-                    //         $cadenaTruncada = substr($nombreprod, 0, $maxLongitud) . "...";
-                    //       } else {
-                    //           $cadenaTruncada = $nombreprod;
-                    //       }
-
-                    //       if($prods->data[$x]->imgArticulo != ""){
-                    //         $imgProd = $prods->data[$x]->imgArticulo;
-                    //       }else{
-                    //         $imgProd = 'assets/images/no-image-available.jpeg';
-                    //       }
-
-                    //       if($numArti == 0){
-                    //         $clr = "bg-danger-subtle";
-                    //       }else{
-                    //         $clr = "";
-                    //       }
-                          
-                    //       echo "<div class='col-sm-12 col-md-6'>
-                    //         <div class='card mb-3 $clr' style='min-height:75px; !important' onclick='addCarrito($arti)'>
-
-                    //           <div class='row g-0'>
-
-                    //             <div class='col-md-12'>
-                    //               <div class='card-body pl-1 pt-0 pb-0'>
-                    //                 <span class='card-title text-truncate mb-0' style='font-size:11px;'><strong>$cadenaTruncada</strong></span><br>
-                    //                 <span class='card-text mb-0'>$$precio</span><br>
-                    //                 <span class='card-text mt-0'><small style='font-size:10px;'>Mayoreo: $$precioMayo    Existencia: $numArti</small></span>
-                    //               </div>
-                    //             </div>
-
-                    //           </div>
-
-                    //         </div>
-                    //       </div>";
-                    //     }//fin if numero artioculos
-
-                        
-                    //   }
-                      
-                    // }elseif($prods->mensaje == "noData"){
-                    //   //no se tienen productos capturados
-                    // }else{
-                    //   //ocurrio un error en la consulta
-                    // }
-
-                  ?>
+                  <!-- los productos se muestran al buscarlos -->
 
                   </div>
                 </div><!--FIN CARD BLOCK-->
@@ -378,20 +311,14 @@ error_reporting(E_ALL);
                       <select name="clienteVenta" id="clienteVenta" class="form-select">
                         <option value="" disabled>Seleccione...</option>
                         <option value="1" selected>Publico en General</option>
-                        <?php 
-                          //consultamos los clientes de la empresa
-                          $clientes = verClientes($idEmpresaSesion);
-                          $cliente = json_decode($clientes);
-                          if($cliente->status == "ok"){
-                            for($m = 0; $m < count($cliente->data); $m++){
-                              $name = $cliente->data[$m]->nombreCliente;
-                              $idCli = $cliente->data[$m]->idClientes;
-                              echo "<option value='$idCli'>$name</option>";
-                            }//fin del for
-                          }
-                        ?>
                       </select>
                       <label for="clienteVenta">Cliente</label>
+                    </div>
+                    <div class="position-relative mt-2">
+                      <input type="text" id="buscarClienteCaja" class="form-control form-control-sm" autocomplete="off" 
+                      placeholder="Buscar cliente por nombre o telefono">
+                      <div class="list-group position-absolute w-100 shadow" id="resClienteCaja" 
+                      style="z-index:20;max-height:250px;overflow-y:auto;"></div>
                     </div>
                   </div>
                   <input type="hidden" id="datotEmpresaCaja" value="<?php echo $idEmpresaSesion; ?>">
@@ -399,164 +326,15 @@ error_reporting(E_ALL);
                 </div><!--row-->
                   
                 <?php 
-                  //buscamos articulos agregados
-                  // $sqlVen = "SELECT * FROM DETALLEVENTA a  INNER JOIN ARTICULOS b ON a.articuloID = b.idArticulo 
-                  // WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
-                  $sqlVen = "SELECT * FROM DETALLEVENTA a WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
+                  //buscamos articulos y servicios agregados
+                  $contenido = "";
+                  $total = 0;
+                  $nArti = 0;
                   try {
-                    $queryVen = mysqli_query($conexion, $sqlVen);
-                    $nArti = mysqli_num_rows($queryVen);
-                    $contenido = "";
-                    $total = 0;
-                    while($fetchVen = mysqli_fetch_assoc($queryVen)){
-                      //buscamos el articulo y/o servicio
-                      if($fetchVen['articuloID'] != NULL || $fetchVen['articuloID'] > 0){
-                        //es articulo
-                        $idArti = $fetchVen['articuloID'];
-                        $sqlExt = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idArti'";
-                        $queryExt = mysqli_query($conexion, $sqlExt);
-                        $fetchExt = mysqli_fetch_assoc($queryExt);
-                        $nombreProdVenta = $fetchExt['nombreArticulo'];
-                        // 
-                        $cantidadVenta = $fetchVen['cantidadVenta'];
-                        $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-                        $total = $total + $subTotal;
-                        $idProdVenta = $fetchVen['idDetalleVenta'];
-                        if (strlen($nombreProdVenta) > 20) {
-                          $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-                        } else {
-                            $cadenaTruncada = $nombreProdVenta;
-                        }
-
-                        if($fetchVen['chipID'] > 0){
-                          //se tratab de un chip
-                          $contenido .= "
-                          <tr class='p-1' style='height: 58px;'>
-                            <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-    
-                            <td class='d-flex ' style='height: 58px;'>
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                              </svg>
-                              
-                              <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' readonly>
-    
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                              </svg>
-                            </td>
-    
-                            <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-    
-                            <td class='text-center' style='height: 58px;'>
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                                <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                              </svg>
-                            </td>
-                          </tr>";
-                        }else{
-                          //es un producto servicio normal
-                          $contenido .= "
-                          <tr class='p-1' style='height: 58px;'>
-                            <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-    
-                            <td class='d-flex ' style='height: 58px;'>
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                              </svg>
-                              
-                              <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-    
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                              </svg>
-                            </td>
-    
-                            <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-    
-                            <td class='text-center' style='height: 58px;'>
-                              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                                <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                              </svg>
-                            </td>
-                          </tr>";
-                        }
-
-                        
-                      }else{
-                        //es servicio/trabajo
-                        // $idTrabajo = $fetchVen['ventaID'];
-                        // $sqlExt2 = "SELECT * FROM TRABAJOS WHERE idTrabajo = '$idTrabajo'";
-                        // $queryExt2 = mysqli_query($conexion, $sqlExt2);
-                        // $fetchExt2 = mysqli_fetch_assoc($queryExt2);
-                        $cadenaTruncada = "Cobro de Servicio";
-                        $cantidadVenta = "1";
-                        $subTotal = $fetchVen['subtotalVenta'];
-                        $total = $total + $subTotal;
-                        $idProdVenta = $fetchVen['idDetalleVenta'];
-                        // 
-                        $contenido .= "
-                        <tr class='p-1' style='height: 58px;'>
-                          <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-  
-                          <td class='d-flex ' style='height: 58px;'>
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                              <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                            </svg>
-                            
-                            <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' readonly>
-  
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                              <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                            </svg>
-                          </td>
-  
-                          <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-  
-                          <td class='text-center' style='height: 58px;'>
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                              <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                            </svg>
-                          </td>
-                        </tr>";
-
-                      }
-
-                      // $nombreProdVenta = $fetchVen['nombreArticulo'];
-                      // $cantidadVenta = $fetchVen['cantidadVenta'];
-                      // $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-                      // $total = $total + $subTotal;
-                      // $idProdVenta = $fetchVen['idDetalleVenta'];
-                      // if (strlen($nombreProdVenta) > 20) {
-                      //   $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-                      // } else {
-                      //     $cadenaTruncada = $nombreProdVenta;
-                      // }
-                      // $contenido .= "
-                      // <tr class='p-1' style='height: 58px;'>
-                      //   <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                      //   <td class='d-flex ' style='height: 58px;'>
-                      //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                      //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                      //     </svg>
-                          
-                      //     <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-
-                      //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                      //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                      //     </svg>
-                      //   </td>
-
-                      //   <td style='height: 58px;' id='subTotVenta$idProdVenta'>$subTotal</td>
-
-                      //   <td class='text-center' style='height: 58px;'>
-                      //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                      //       <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                      //     </svg>
-                      //   </td>
-                      // </tr>";
-                    }//fin del while
+                    $carrito = contenidoCarrito($usuario);
+                    $contenido = $carrito['contenido'];
+                    $total = $carrito['total'];
+                    $nArti = $carrito['totalArti'];
                   } catch (Throwable $th) {
                     //ocurrio un error en la base de datos
                     echo "Error ".$th;
@@ -761,7 +539,7 @@ error_reporting(E_ALL);
     <!-- Page Specific JS -->
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
-    <script src="assets/js/caja.js"></script>
+    <script src="assets/js/caja.js?v=3"></script>
     <script src="assets/js/validaDispositivo.js"></script>
 
 </body>

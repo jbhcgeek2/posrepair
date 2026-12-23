@@ -16,8 +16,26 @@ if(!empty($_SESSION['usuarioPOS'])){
   $idUsuario = json_decode($datosUsuario)->idUsuario;
   if(!empty($_GET['date'])){
     $fecha = $_GET['date'];
+    $auxFecha = DateTime::createFromFormat('Y-m-d',$fecha);
+    if(!$auxFecha || $auxFecha->format('Y-m-d') != $fecha){
+      $fecha = date('Y-m-d');
+    }
   }else{
     $fecha = date('Y-m-d');
+  }
+
+  //el administrador puede consultar el cierre de cualquier usuario de su empresa
+  if(!empty($_GET['user']) && json_decode(verTipoUsuario($usuario))->data == "Administrador"){
+    $sqlOtro = "SELECT idUsuario,userName,sucursalID FROM USUARIOS WHERE idUsuario = ? AND empresaID = ?";
+    $queryOtro = mysqli_prepare($conexion, $sqlOtro);
+    mysqli_stmt_bind_param($queryOtro,"ii",$_GET['user'],$idEmprersa);
+    mysqli_stmt_execute($queryOtro);
+    $fetchOtro = mysqli_fetch_assoc(mysqli_stmt_get_result($queryOtro));
+    if($fetchOtro){
+      $usuario = $fetchOtro['userName'];
+      $idUsuario = $fetchOtro['idUsuario'];
+      $idSucursal = $fetchOtro['sucursalID'];
+    }
   }
   $montoGasto = "0";
   $montoPrecortes = "0";
@@ -43,18 +61,26 @@ if(!empty($_SESSION['usuarioPOS'])){
   usuarioMov = '$idUsuario' AND conceptoMov = '4'";
   try {
     $query = mysqli_query($conexion, $sql);
-    if(mysqli_num_rows($query) == 1){
+    if(mysqli_num_rows($query) >= 1){
       //podemos hacer el reporte
       //consultamos las ventas
       $fetch = mysqli_fetch_assoc($query);
       $horaCierre = $fetch['horaMovimiento'];
-      $sql2 = "SELECT * FROM DETALLEVENTA a INNER JOIN VENTAS b 
-      ON a.ventaID = b.idVenta LEFT JOIN DETALLECHIP c ON a.chipID = c.idChip 
-      WHERE b.fechaVenta = '$fecha' 
-      AND a.usuarioVenta = '$usuario' AND a.sucursalID = '$idSucursal'";
+      //se muestra lo realmente cobrado, ya con el descuento aplicado
+      $sql2 = "SELECT a.articuloID,a.trabajoID,b.tipoPago,c.codigoChip,d.nombreArticulo,e.marca,e.modelo,f.nombreServicio,
+      ROUND(a.subtotalVenta * b.totalVenta / NULLIF((SELECT SUM(z.subtotalVenta) FROM DETALLEVENTA z 
+      WHERE z.ventaID = b.idVenta),0),2) AS montoCobrado 
+      FROM DETALLEVENTA a INNER JOIN VENTAS b ON a.ventaID = b.idVenta 
+      LEFT JOIN DETALLECHIP c ON a.chipID = c.idChip LEFT JOIN ARTICULOS d ON a.articuloID = d.idArticulo 
+      LEFT JOIN TRABAJOS e ON a.trabajoID = e.idTrabajo LEFT JOIN SERVICIOS f ON e.servicioID = f.idServicio 
+      WHERE b.empresaID = ? AND b.fechaVenta = ? AND a.usuarioVenta = ? AND a.sucursalID = ?";
       try {
-        $query2 = mysqli_query($conexion, $sql2);
-        if(mysqli_num_rows($query2) > 0){
+        $stmt2 = mysqli_prepare($conexion, $sql2);
+        mysqli_stmt_bind_param($stmt2,"issi",$idEmprersa,$fecha,$usuario,$idSucursal);
+        mysqli_stmt_execute($stmt2);
+        $query2 = mysqli_stmt_get_result($stmt2);
+        //los gastos y precortes se consultan aunque no existan ventas
+        if(mysqli_num_rows($query2) >= 0){
           $ventaEfectivo = 0;
           $ventaDigital = 0;
           $numArticulos = 0;
@@ -63,7 +89,7 @@ if(!empty($_SESSION['usuarioPOS'])){
 
           if(mysqli_num_rows($query2) > 0){
             while($fetch2 = mysqli_fetch_assoc($query2)){
-              $venta = $fetch2['subtotalVenta'];
+              $venta = $fetch2['montoCobrado'];
               $tipoVenta = $fetch2['tipoPago'];
               $totalVenta = $totalVenta + $venta;
               if($tipoVenta == "Efectivo"){
@@ -76,28 +102,10 @@ if(!empty($_SESSION['usuarioPOS'])){
               $nombreCosa = "";
               if($fetch2['articuloID'] != NULL){
                 //se trata de un articulo
-                $idArti = $fetch2['articuloID'];
-                $sql3 = "SELECT a.nombreArticulo FROM ARTICULOS a WHERE 
-                a.idArticulo = '$idArti' AND a.empresaID = '$idEmprersa'";
-                try {
-                  $query3 = mysqli_query($conexion, $sql3);
-                  $fetch3 = mysqli_fetch_assoc($query3);
-                  $nombreCosa = $fetch3['nombreArticulo']." <br>".$fetch2['codigoChip'];
-                } catch (\Throwable $th) {
-                  //error al consultar el producto
-                }
+                $nombreCosa = $fetch2['nombreArticulo']." <br>".$fetch2['codigoChip'];
               }else{
                 //se trata de un servicio
-                $idTrabajo = $fetch2['trabajoID'];
-                $sql4 = "SELECT a.idTrabajo,b.nombreServicio,a.marca,a.modelo FROM TRABAJOS a INNER JOIN SERVICIOS b 
-                ON a.servicioID = b.idServicio WHERE a.idTrabajo = '$idTrabajo'";
-                try {
-                  $query4 = mysqli_query($conexion, $sql4);
-                  $fetch4 = mysqli_fetch_assoc($query4);
-                  $nombreCosa = $fetch4['nombreServicio']." ".$fetch4['marca']." ".$fetch4['modelo'];
-                } catch (\Throwable $th) {
-                  //throw $th;
-                }
+                $nombreCosa = $fetch2['nombreServicio']." ".$fetch2['marca']." ".$fetch2['modelo'];
               }
   
               $contenidoTabla .= "<tr><th class='detalle-item'>".
@@ -128,7 +136,7 @@ if(!empty($_SESSION['usuarioPOS'])){
           AND fechaMovimiento = '$fecha'";
           $query6 = mysqli_query($conexion, $sql6);
           $fetch6 = mysqli_fetch_assoc($query6);
-          $montoPrecortes = $fetch6['montoPrecortes'];
+          $montoPrecortes = $fetch6['montoPrecortes'] ?? 0;
 
           $efectivoEntrega = $ventaEfectivo - $montoGasto -$montoPrecortes;
 

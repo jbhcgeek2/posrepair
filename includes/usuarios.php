@@ -32,7 +32,7 @@
             $valor = $fetch['saldoEfectivo'];
             break;
           case 'saldoTransferencia':
-            $valor = $fetch['saldoEfectivo'];
+            $valor = $fetch['saldoTransferencia'];
             break;
           case 'logo':
             $valor = $fetch['imgLogoEmpresa'];
@@ -190,28 +190,23 @@
   }
 
   function getSucById($idSucursal){
-    // require('conexion.php');
-    // $res = [];
-    // if(!$conexion){
-    //   require('../conexion.php');
-    //   if(!$conexion){
-    //     require('../includes/conexion.php');
-    //   }
-    // }
+    require('conexion.php');
+    $res = [];
 
-    $sql = "SELECT * FROM SUCURSALES WHERE idSucursal = '$idSucursal'";
+    $sql = "SELECT * FROM SUCURSALES WHERE idSucursal = ?";
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) > 0){
-        $fetch = mysqli_fetch_assoc($query);
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"i",$idSucursal);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      if(mysqli_num_rows($result) > 0){
+        $fetch = mysqli_fetch_assoc($result);
         $nombreSuc = $fetch['nombreSuc'];
-        mysqli_close($conexion);
 
         $res = ["status"=>"ok","dato"=>$nombreSuc];
         return json_encode($res);
       }else{
         //sin resultados
-        mysqli_close($conexion);
         $res = ["status"=>"ok","dato"=>"noData"];
         return json_encode($res);
       }
@@ -219,7 +214,6 @@
       //error en la consulta
       $res = ["status"=>"error","mensaje"=>"Ocurrio un error al consultar la sucursal: ".$th];
       return json_encode($res);
-      mysqli_close($conexion);
     }
   }
 

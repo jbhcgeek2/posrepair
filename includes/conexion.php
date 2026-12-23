@@ -1,6 +1,20 @@
 <?php
 
-if(gethostname() == "DESKTOP-AUI7NQT"){
+//para no saturar el servidor, en cada peticion se reutiliza la conexion que ya este abierta.
+//si una funcion maneja su propia transaccion, debe indicar $conexionNueva = true antes del require
+$conexionViva = false;
+if(empty($conexionNueva) && !empty($GLOBALS['conexionAbierta'])){
+  try {
+    $conexionViva = mysqli_thread_id($GLOBALS['conexionAbierta']) > 0;
+  } catch (\Throwable $th) {
+    //la conexion ya fue cerrada, se abrira una nueva
+    $conexionViva = false;
+  }
+}
+
+if($conexionViva){
+  $conexion = $GLOBALS['conexionAbierta'];
+}elseif(gethostname() == "DESKTOP-AUI7NQT"){
   $us = "root";
   $pw = "#Tecuani.Joel";
   $ht = "localhost";
@@ -23,6 +37,8 @@ if(gethostname() == "DESKTOP-AUI7NQT"){
   mysqli_set_charset($conexion, "utf8");
   date_default_timezone_set('America/Mazatlan');
 }
-  
 
-  ?>
+if(!$conexionViva && empty($conexionNueva)){
+  $GLOBALS['conexionAbierta'] = $conexion;
+}
+?>

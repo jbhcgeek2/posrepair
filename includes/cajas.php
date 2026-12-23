@@ -22,11 +22,21 @@ if(!empty($_SESSION['usuarioPOS'])){
     // echo $datosUsuario;V150101199109
 
 
-    $sqlExt = "SELECT * FROM ARTICULOS a INNER JOIN ARTICULOSUCURSAL b 
-    ON a.idArticulo = b.articuloID WHERE (a.nombreArticulo LIKE '%$valor%' 
-    OR a.codigoProducto = '$valor') AND (a.empresaID = '$idEmprersa' AND b.sucursalID = '$idSucursal')";
+    //solo se piden los campos que se muestran y maximo 60 resultados, primero los que coinciden con el codigo
+    $valor = trim($valor);
+    $valorLike = "%".$valor."%";
+    //algunos nombres tienen sus acentos guardados como entidades html (&ntilde;)
+    $valorLike2 = "%".htmlentities($valor)."%";
+    $sqlExt = "SELECT a.idArticulo,a.nombreArticulo,a.codigoProducto,a.precioUnitario,a.precioMayoreo,
+    b.existenciaSucursal FROM ARTICULOS a INNER JOIN ARTICULOSUCURSAL b 
+    ON a.idArticulo = b.articuloID WHERE (a.nombreArticulo LIKE ? 
+    OR a.nombreArticulo LIKE ? OR a.codigoProducto = ?) AND (a.empresaID = ? AND b.sucursalID = ?) 
+    ORDER BY (a.codigoProducto = ?) DESC, a.nombreArticulo ASC LIMIT 60";
     try {
-      $queryExt = mysqli_query($conexion, $sqlExt);
+      $stmtExt = mysqli_prepare($conexion, $sqlExt);
+      mysqli_stmt_bind_param($stmtExt,"sssiis",$valorLike,$valorLike2,$valor,$idEmprersa,$idSucursal,$valor);
+      mysqli_stmt_execute($stmtExt);
+      $queryExt = mysqli_stmt_get_result($stmtExt);
       $datos = [];
       $x = 0;
       //si el resultado es exacatemento 1 automaticamente agregaremos el articulo
@@ -41,7 +51,7 @@ if(!empty($_SESSION['usuarioPOS'])){
           $existen = getArtiSucursal($idSucursal,$articulo);
           $datExit = json_decode($existen);
           if($datExit->status == "ok"){
-            if($datExit->data > 0){
+            if(!empty($datExit->data) && $datExit->data > 0){
               //registramos el movimiento de la venta y lo ingresamos directamente 
               //a la tabla detalleventa
               $infoArti = getInfoproducto($idEmprersa,$articulo);
@@ -72,140 +82,10 @@ if(!empty($_SESSION['usuarioPOS'])){
               // sucursalID,articuloID) VALUES ('1','$precio','$precio','0','$usuario','$idSucursal','$articulo')";
               try {
                 $query = mysqli_query($conexion, $sql);
-                //si se inserto respondemos exitoso, consultamos los productos para mostrarlos
-                // $sql2 = "SELECT * FROM DETALLEVENTA a  INNER JOIN ARTICULOS b ON a.articuloID = b.idArticulo 
-                // WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
-                $sql2 = "SELECT * FROM DETALLEVENTA a WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
-                try {
-                  $queryVen = mysqli_query($conexion, $sql2);
-                  $nArti = mysqli_num_rows($queryVen);
-                  $contenido = "";
-                  $total = 0;
-                  $totalArticulos = 0;
-                  while($fetchVen = mysqli_fetch_assoc($queryVen)){
-                    //verificamos si es un articulo o un trabajo
-                    if($fetchVen['articuloID'] != NULL || $fetchVen['articuloID'] > 0){
-                      //es articulo
-                      $idArti = $fetchVen['articuloID'];
-                      $sqlExt = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idArti'";
-                      $queryExt = mysqli_query($conexion, $sqlExt);
-                      $fetchExt = mysqli_fetch_assoc($queryExt);
-                      $nombreProdVenta = $fetchExt['nombreArticulo'];
-                      // 
-                      $cantidadVenta = $fetchVen['cantidadVenta'];
-                      $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-                      $total = $total + $subTotal;
-                      $idProdVenta = $fetchVen['idDetalleVenta'];
-                      if (strlen($nombreProdVenta) > 20) {
-                        $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-                      } else {
-                          $cadenaTruncada = $nombreProdVenta;
-                      }
-                      $contenido .= "
-                      <tr class='p-1' style='height: 58px;'>
-                        <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                        <td class='d-flex ' style='height: 58px;'>
-                          <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                            <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                          </svg>
-                          
-                          <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-
-                          <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                            <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                          </svg>
-                        </td>
-
-                        <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-
-                        <td class='text-center' style='height: 58px;'>
-                          <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                            <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                          </svg>
-                        </td>
-                      </tr>";
-                    }else{
-                      //es servicio
-                      $cadenaTruncada = "Cobro de Servicio";
-                        $cantidadVenta = "1";
-                        $subTotal = $fetchVen['subtotalVenta'];
-                        $total = $total + $subTotal;
-                        $idProdVenta = $fetchVen['idDetalleVenta'];
-                        // 
-                        $contenido .= "
-                        <tr class='p-1' style='height: 58px;'>
-                          <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-  
-                          <td class='d-flex ' style='height: 58px;'>
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                              <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                            </svg>
-                            
-                            <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' readonly>
-  
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                              <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                            </svg>
-                          </td>
-  
-                          <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-  
-                          <td class='text-center' style='height: 58px;'>
-                            <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                              <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                            </svg>
-                          </td>
-                        </tr>";
-                    }
-
-                    // $nombreProdVenta = $fetchVen['nombreArticulo'];
-                    // $cantidadVenta = $fetchVen['cantidadVenta'];
-                    // $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-                    // $total = $total + $subTotal;
-                    // $idProdVenta = $fetchVen['idDetalleVenta'];
-                    // if (strlen($nombreProdVenta) > 20) {
-                    //   $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-                    // } else {
-                    //     $cadenaTruncada = $nombreProdVenta;
-                    // }
-                    // $totalArticulos = $totalArticulos + $cantidadVenta;
-                    // $contenido .= "
-                    // <tr class='p-1' style='height: 58px;'>
-                    //   <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                    //   <td class='d-flex ' style='height: 58px;'>
-                    //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                    //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                    //     </svg>
-                        
-                    //     <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-
-                    //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                    //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                    //     </svg>
-                    //   </td>
-
-                    //   <td style='height: 58px;' id='subTotVenta$idProdVenta'>$subTotal</td>
-
-                    //   <td class='text-center' style='height: 58px;'>
-                    //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                    //       <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                    //     </svg>
-                    //   </td>
-                    // </tr>";
-                  }//fin del while
-                  // $datos = ["totalVenta"=>$total,"contenido"=>$contenido];
-                  // $res = ["status"=>"ok","data"=>$datos];
-
-                  // echo json_encode($res);
-                  // $respuesta = "operationSuccess";
-                  // $datos[0] = "operationSuccess";
-                  $res = ["status"=>"ok","data"=>"operationSuccess"];
-                  echo json_encode($res);
-                } catch (Throwable $th) {
-                  //error al consultar
-                }
+                //si se inserto respondemos exitoso, junto con el carrito para no recargar la pagina
+                $carrito = contenidoCarrito($usuario);
+                $res = ["status"=>"ok","data"=>"operationSuccess","carrito"=>$carrito];
+                echo json_encode($res);
                 // $res = ["status"=>"ok","mensaje"=>"operationSuccess"];
                 // echo json_encode($res);
               } catch (Throwable $th) {
@@ -240,11 +120,13 @@ if(!empty($_SESSION['usuarioPOS'])){
       }else{
         //no se detecto en la primer consulta, verificamos si es un chip
         $sqlExt2 = "SELECT * FROM DETALLECHIP a INNER JOIN ARTICULOS b 
-        ON a.productoID = b.idArticulo WHERE a.empresaID = '$idEmprersa' AND 
-        a.sucursalID = '$idSucursal' AND a.codigoChip = '$valor' AND a.estatusChip = 'Activo'";
-        
+        ON a.productoID = b.idArticulo WHERE a.empresaID = ? AND 
+        a.sucursalID = ? AND a.codigoChip = ? AND a.estatusChip = 'Activo'";
         try {
-          $queryExt2 = mysqli_query($conexion, $sqlExt2);
+          $stmtExt2 = mysqli_prepare($conexion, $sqlExt2);
+          mysqli_stmt_bind_param($stmtExt2,"iis",$idEmprersa,$idSucursal,$valor);
+          mysqli_stmt_execute($stmtExt2);
+          $queryExt2 = mysqli_stmt_get_result($stmtExt2);
           if(mysqli_num_rows($queryExt2) == 1){
             //se trata de un chip, 
             //verificamos que no este ingresado de nuevo en detalle venta
@@ -268,7 +150,8 @@ if(!empty($_SESSION['usuarioPOS'])){
                 '$idArti','$idChip')";
                 try {
                   $queryExt3 = mysqli_query($conexion, $sqlExt3);
-                  $res = ["status"=>"ok","data"=>"operationSuccess"];
+                  $carrito = contenidoCarrito($usuario);
+                  $res = ["status"=>"ok","data"=>"operationSuccess","carrito"=>$carrito];
                   echo json_encode($res);
                 } catch (\Throwable $th) {
                   $res = ["status"=>"error","mensaje"=>"Ocurrio un error al insertar el chip en la venta"];
@@ -324,7 +207,7 @@ if(!empty($_SESSION['usuarioPOS'])){
     $existen = getArtiSucursal($idSucursal,$articulo);
     $datExit = json_decode($existen);
     if($datExit->status == "ok"){
-      if($datExit->data > 0){
+      if(!empty($datExit->data) && $datExit->data > 0){
         //registramos el movimiento de la venta y lo ingresamos directamente 
         //a la tabla detalleventa
         $infoArti = getInfoproducto($idEmprersa,$articulo);
@@ -355,155 +238,10 @@ if(!empty($_SESSION['usuarioPOS'])){
         // sucursalID,articuloID) VALUES ('1','$precio','$precio','0','$usuario','$idSucursal','$articulo')";
         try {
           $query = mysqli_query($conexion, $sql);
-          //si se inserto respondemos exitoso, consultamos los productos para mostrarlos
-          $sql2 = "SELECT * FROM DETALLEVENTA a WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
-          try {
-            $queryVen = mysqli_query($conexion, $sql2);
-            $nArti = mysqli_num_rows($queryVen);
-            $contenido = "";
-            $total = 0;
-            $totalArticulos = 0;
-            while($fetchVen = mysqli_fetch_assoc($queryVen)){
-              //verificamos si es un articulo o servicio
-              if($fetchVen['articuloID'] != NULL || $fetchVen['articuloID'] > 0){
-                //es articulo
-                $idArti = $fetchVen['articuloID'];
-                $sqlExt = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idArti'";
-                $queryExt = mysqli_query($conexion, $sqlExt);
-                $fetchExt = mysqli_fetch_assoc($queryExt);
-                $nombreProdVenta = $fetchExt['nombreArticulo'];
-                // 
-                $cantidadVenta = $fetchVen['cantidadVenta'];
-                $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-                $total = $total + $subTotal;
-                $idProdVenta = $fetchVen['idDetalleVenta'];
-                if (strlen($nombreProdVenta) > 20) {
-                  $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-                } else {
-                    $cadenaTruncada = $nombreProdVenta;
-                }
-                $totalArticulos = $totalArticulos + $cantidadVenta;
-
-                if($fetchVen['chipID'] > 0){
-                  //se trata de un chip, no ponemos los metodos
-                  $metodoMenos = "";
-                  $metodoMas = "";
-                  $readOnly = "readonly";
-                }else{
-                  //si ponemos los metodos
-                  $metodoMenos = "onclick='delOneProd($idProdVenta)'";
-                  $metodoMas = "onclick='addMoreProd($idProdVenta)'";
-                  $readOnly = "";
-                }
-
-                $contenido .= "
-                <tr class='p-1' style='height: 58px;'>
-                  <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                  <td class='d-flex ' style='height: 58px;'>
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' $metodoMenos class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                      <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                    </svg>
-                    
-                    <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)' $readOnly>
-
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' $metodoMas class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                      <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                    </svg>
-                  </td>
-
-                  <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-
-                  <td class='text-center' style='height: 58px;'>
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                      <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                    </svg>
-                  </td>
-                </tr>";
-              }else{
-                //es servicio
-                $cadenaTruncada = "Cobro de Servicio";
-                $cantidadVenta = "1";
-                $subTotal = $fetchVen['subtotalVenta'];
-                $total = $total + $subTotal;
-                $idProdVenta = $fetchVen['idDetalleVenta'];
-                $totalArticulos = $totalArticulos + $cantidadVenta;
-                // 
-                $contenido .= "
-                <tr class='p-1' style='height: 58px;'>
-                  <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                  <td class='d-flex ' style='height: 58px;'>
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                      <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                    </svg>
-                    
-                    <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' readonly>
-
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                      <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                    </svg>
-                  </td>
-
-                  <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-
-                  <td class='text-center' style='height: 58px;'>
-                    <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                      <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                    </svg>
-                  </td>
-                </tr>";
-              }
-
-              // 
-
-
-              // $nombreProdVenta = $fetchVen['nombreArticulo'];
-              // $cantidadVenta = $fetchVen['cantidadVenta'];
-              // $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-              // $total = $total + $subTotal;
-              // $idProdVenta = $fetchVen['idDetalleVenta'];
-              // if (strlen($nombreProdVenta) > 20) {
-              //   $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-              // } else {
-              //     $cadenaTruncada = $nombreProdVenta;
-              // }
-              // $totalArticulos = $totalArticulos + $cantidadVenta;
-              // $contenido .= "
-              // <tr class='p-1' style='height: 58px;'>
-              //   <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-              //   <td class='d-flex ' style='height: 58px;'>
-              //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-              //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-              //     </svg>
-                  
-              //     <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-
-              //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-              //       <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-              //     </svg>
-              //   </td>
-
-              //   <td style='height: 58px;' id='subTotVenta$idProdVenta'>$subTotal</td>
-
-              //   <td class='text-center' style='height: 58px;'>
-              //     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-              //       <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-              //     </svg>
-              //   </td>
-              // </tr>";
-            }//fin del while
-            // $datos = ["totalVenta"=>$total,"contenido"=>$contenido];
-            // $res = ["status"=>"ok","data"=>$datos];
-
-            // echo json_encode($res);
-            $respuesta = "operationSuccess+-_-+".$contenido."+-_-+".$total."+-_-+".$totalArticulos;
-            echo $respuesta;
-          } catch (Throwable $th) {
-            $respuesta = "DataError+-_-+Ocurrio un error al registrar la venta";
-            echo $respuesta;
-          }
+          //si se inserto respondemos exitoso, con el carrito actualizado
+          $carrito = contenidoCarrito($usuario);
+          $respuesta = "operationSuccess+-_-+".$carrito['contenido']."+-_-+".$carrito['total']."+-_-+".$carrito['totalArti'];
+          echo $respuesta;
           // $res = ["status"=>"ok","mensaje"=>"operationSuccess"];
           // echo json_encode($res);
         } catch (Throwable $th) {
@@ -527,6 +265,30 @@ if(!empty($_SESSION['usuarioPOS'])){
 
 
     
+  }elseif(!empty($_POST['buscarClienteCaja'])){
+    //busca clientes por nombre o telefono, asi la caja no carga a todos los clientes de la empresa
+    $clienteBus = "%".trim($_POST['buscarClienteCaja'])."%";
+    $usuario = $_SESSION['usuarioPOS'];
+    $empresa = datoEmpresaSesion($usuario,"id");
+    $idEmprersa = json_decode($empresa)->dato;
+
+    $sql = "SELECT idClientes,nombreCliente,telefonoCliente FROM CLIENTES WHERE clienteEmpresaID = ? 
+    AND (nombreCliente LIKE ? OR telefonoCliente LIKE ?) ORDER BY nombreCliente ASC LIMIT 20";
+    try {
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"iss",$idEmprersa,$clienteBus,$clienteBus);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      $data = [];
+      while($fetch = mysqli_fetch_assoc($result)){
+        $data[] = $fetch;
+      }//fin del while
+      $res = ["status"=>"ok","data"=>$data];
+      echo json_encode($res);
+    } catch (\Throwable $th) {
+      $res = ["status"=>"error","mensaje"=>"Ocurrio un error al consultar los clientes."];
+      echo json_encode($res);
+    }
   }elseif(!empty($_POST['addOneProd'])){
     $idProdVenta = $_POST['addOneProd'];
     $usuario = $_SESSION['usuarioPOS'];
@@ -535,10 +297,19 @@ if(!empty($_SESSION['usuarioPOS'])){
     $datosUsuario = getDataUser($usuario,$idEmprersa);
     $idSucursal = json_decode($datosUsuario)->sucursalID;
     
-    $sql = "SELECT * FROM DETALLEVENTA WHERE idDetalleVenta = '$idProdVenta'";
+    //solo se modifican productos que siguen en el carrito, nunca los de una venta ya cobrada
+    $sql = "SELECT * FROM DETALLEVENTA WHERE idDetalleVenta = ? AND usuarioVenta = ? AND ventaID IS NULL";
     try {
-      $query = mysqli_query($conexion, $sql);
-      $fetch = mysqli_fetch_assoc($query);
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"is",$idProdVenta,$usuario);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      if(mysqli_num_rows($result) == 0){
+        $res = ["status"=>"error","mensaje"=>"El producto ya no esta en el carrito, se actualizara la caja.","recargar"=>"si"];
+        echo json_encode($res);
+        exit;
+      }
+      $fetch = mysqli_fetch_assoc($result);
       $cantActual = $fetch['cantidadVenta'];
       $precioUni = $fetch['precioUnitario'];
       
@@ -553,10 +324,12 @@ if(!empty($_SESSION['usuarioPOS'])){
       
       $subtotal = $cantNueva*$precioUni;
 
-      $sql2 = "UPDATE DETALLEVENTA SET cantidadVenta = '$cantNueva', subtotalVenta = '$subtotal' 
-      WHERE idDetalleVenta = '$idProdVenta'";
+      $sql2 = "UPDATE DETALLEVENTA SET cantidadVenta = ?, subtotalVenta = ? 
+      WHERE idDetalleVenta = ? AND usuarioVenta = ? AND ventaID IS NULL";
       try {
-        $query2 = mysqli_query($conexion, $sql2);
+        $query2 = mysqli_prepare($conexion, $sql2);
+        mysqli_stmt_bind_param($query2,"idis",$cantNueva,$subtotal,$idProdVenta,$usuario);
+        mysqli_stmt_execute($query2);
         //se actualizo la venta, regresaremos los datos necesario
         //subtotal del produto  y el total de la venta
         $totVenta = getTotalVenta($usuario,$idSucursal);
@@ -590,81 +363,18 @@ if(!empty($_SESSION['usuarioPOS'])){
     $idProdVenta = $_POST['delAllProd'];
     $usuario = $_SESSION['usuarioPOS'];
 
-    $sql = "DELETE FROM DETALLEVENTA WHERE idDetalleVenta = '$idProdVenta'";
+    //solo se eliminan productos que siguen en el carrito, nunca los de una venta ya cobrada
+    $sql = "DELETE FROM DETALLEVENTA WHERE idDetalleVenta = ? AND usuarioVenta = ? AND ventaID IS NULL";
     try {
-      $query = mysqli_query($conexion, $sql);
-      //er elimina por completo, y consultamos los productos que se tienen de nuevo
-      //consultamos de nuevo los productos
-      $sql2 = "SELECT * FROM DETALLEVENTA a  INNER JOIN ARTICULOS b ON a.articuloID = b.idArticulo 
-      WHERE a.usuarioVenta = '$usuario' AND a.ventaID IS NULL";
-      try {
-        $queryVen = mysqli_query($conexion, $sql2);
-        $nArti = mysqli_num_rows($queryVen);
-        $contenido = "";
-        $total = 0;
-        $totalArti = 0;
-        while($fetchVen = mysqli_fetch_assoc($queryVen)){
-          $nombreProdVenta = $fetchVen['nombreArticulo'];
-          $cantidadVenta = $fetchVen['cantidadVenta'];
-          $subTotal = $cantidadVenta * $fetchVen['precioUnitario'];
-          $total = $total + $subTotal;
-          $idProdVenta = $fetchVen['idDetalleVenta'];
-          if (strlen($nombreProdVenta) > 20) {
-            $cadenaTruncada = substr($nombreProdVenta, 0, 20) . "...";
-          } else {
-              $cadenaTruncada = $nombreProdVenta;
-          }
-          $totalArti = $totalArti + $cantidadVenta;
-
-          if($fetchVen['chipID'] > 0){
-            //se trata de un chip, no ponemos los metodos
-            $metodoMenos = "";
-            $metodoMas = "";
-            $readOnly = "readonly";
-          }else{
-            //si ponemos los metodos
-            $metodoMenos = "onclick='delOneProd($idProdVenta)'";
-            $metodoMas = "onclick='addMoreProd($idProdVenta)'";
-            $readOnly = "";
-          }
-
-
-          $contenido .= "
-          <tr class='p-1' style='height: 58px;'>
-            <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-            <td class='d-flex ' style='height: 58px;'>
-              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' $metodoMenos class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-              </svg>
-              
-              <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)' $readOnly>
-
-              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' $metodoMas class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-              </svg>
-            </td>
-
-            <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$subTotal</td>
-
-            <td class='text-center' style='height: 58px;'>
-              <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-              </svg>
-            </td>
-          </tr>";
-        }//fin del while
-        // $datos = ["totalVenta"=>$total,"contenido"=>$contenido];
-        // $res = ["status"=>"ok","data"=>$datos];
-
-        // echo json_encode($res);
-        $respuesta = "operationSuccess+-_-+".$contenido."+-_-+".$total."+-_-+".$totalArti;
-        echo $respuesta;
-      } catch (\Throwable $th) {
-        //throw $th;
-      }
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"is",$idProdVenta,$usuario);
+      mysqli_stmt_execute($query);
+      //se elimina por completo, y regresamos los productos que siguen en el carrito
+      $carrito = contenidoCarrito($usuario);
+      $respuesta = "operationSuccess+-_-+".$carrito['contenido']."+-_-+".$carrito['total']."+-_-+".$carrito['totalArti'];
+      echo $respuesta;
     } catch (\Throwable $th) {
-      //throw $th;
+      echo "DataError+-_-+Ocurrio un error al eliminar el producto";
     }
   }elseif(!empty($_POST['sendToTras'])){
     //eliminaremos todos los produyctos del usuario
@@ -699,7 +409,8 @@ if(!empty($_SESSION['usuarioPOS'])){
 
       $descuento = ($porcentaje / 100) * $cantidad;
       $total = $cantidad - $descuento;
-      $total = number_format($total,2);
+      //sin separador de miles, este valor se usa para cobrar
+      $total = number_format($total,2,'.','');
       $res = ["status"=>"ok","data"=>$total];
       echo json_encode($res);
     }else{
@@ -718,7 +429,7 @@ if(!empty($_SESSION['usuarioPOS'])){
 
     //seccion para realizar el cobro de la venta
     $cliente = $_POST['clienteVenta'];
-    $totalCobro = $_POST['totalPago'];
+    $totalCobro = str_replace(',','',$_POST['totalPago']);
     $descuento = $_POST['descuentoPago'];
     //verificamos si se indico un usuario de venta, si no seleccionamos al usuario actual
     if(!empty($_POST['usuarioVenta'])){
@@ -735,9 +446,10 @@ if(!empty($_SESSION['usuarioPOS'])){
     $pasa = 1;
     for($x = 0; $x < count($tiposPago); $x++){
       $campopago = $tiposPago[$x];
-      if($_POST[$campopago] >= $totalCobro){
+      $montoCampo = str_replace([',','$',' '],'',$_POST[$campopago]);
+      if(is_numeric($montoCampo) && floatval($montoCampo) >= floatval($totalCobro)){
         $tipoPago = $tipoPagoName[$x];
-        $montoPagoTotal = $_POST[$campopago];
+        $montoPagoTotal = $montoCampo;
         $pasa = 0;
       }
     }//fin del for
@@ -745,12 +457,42 @@ if(!empty($_SESSION['usuarioPOS'])){
     //antes de continuar, verificamos si las cantidades indicadas existen en la empresa
     
 
-    $sqlAux = "SELECT * FROM DETALLEVENTA a WHERE a.ventaID IS NULL AND a.usuarioVenta = '$usuario'";
-    $queryAux = mysqli_query($conexion, $sqlAux);
+    //se bloquea el carrito mientras se cobra, para que otra pestaña o equipo no lo modifique
+    mysqli_begin_transaction($conexion);
+    $totalCarrito = 0;
+    $numCarrito = 0;
+    try {
+      $sqlAux = "SELECT * FROM DETALLEVENTA a WHERE a.ventaID IS NULL AND a.usuarioVenta = ? FOR UPDATE";
+      $queryAux = mysqli_prepare($conexion, $sqlAux);
+      mysqli_stmt_bind_param($queryAux,"s",$usuario);
+      mysqli_stmt_execute($queryAux);
+      $resultAux = mysqli_stmt_get_result($queryAux);
+      while($fetchCarrito = mysqli_fetch_assoc($resultAux)){
+        $totalCarrito += $fetchCarrito['subtotalVenta'];
+        $numCarrito++;
+      }//fin del while
+    } catch (\Throwable $th) {
+      mysqli_rollback($conexion);
+      $res = ["status"=>"error","mensaje"=>"El carrito esta en uso, intenta cobrar de nuevo."];
+      echo json_encode($res);
+      exit;
+    }
+
+    //el total de la pantalla debe ser el del carrito, completo o con el descuento aplicado
+    $totalConDescuento = $totalCarrito - ((floatval($descuento) / 100) * $totalCarrito);
+    $totalPantalla = floatval($totalCobro);
+    if($numCarrito > 0 && abs($totalPantalla - $totalCarrito) > 0.011 && abs($totalPantalla - $totalConDescuento) > 0.011){
+      mysqli_rollback($conexion);
+      $res = ["status"=>"error","mensaje"=>"El carrito cambio desde otra pestaña o equipo. Total en pantalla: $".
+      number_format($totalPantalla,2).", total del carrito: $".number_format($totalCarrito,2).". No se cobro nada, 
+      revisa los productos y vuelve a cobrar.","recargar"=>"si"];
+      echo json_encode($res);
+      exit;
+    }
 
     $cantidadSuperada = 0;
 
-    if(mysqli_num_rows($queryAux) > 0){
+    if($numCarrito > 0){
       $sqlAux2 = "SELECT * FROM DETALLEVENTA a INNER JOIN ARTICULOSUCURSAL b ON 
       a.articuloID = b.articuloID WHERE b.sucursalID = '$idSucursal' AND a.ventaID IS NULL AND a.usuarioVenta = '$usuario'";
       $queryAux2 = mysqli_query($conexion, $sqlAux2);
@@ -781,7 +523,7 @@ if(!empty($_SESSION['usuarioPOS'])){
           $fetch = mysqli_fetch_assoc($query);
           $numVenta = $fetch['numVentasByUser']+1;
           $fecha = date('Y-m-d');
-          $hora = date('H:m:i');
+          $hora = date('H:i:s');
           $feria = $montoPagoTotal - $totalCobro;
   
           $sql2 = "INSERT INTO VENTAS (num_comprobante,fechaVenta,horaVenta,totalVenta,estatusVenta,descuentoVenta,
@@ -851,10 +593,12 @@ if(!empty($_SESSION['usuarioPOS'])){
                   $queryUpdateTra = mysqli_query($conexion, $sqlUpdateTra);
                 }//fin del while
                 //ahora si se completo el proceso de guardar la ficha
+                mysqli_commit($conexion);
                 $res = ["status"=>"ok","mensaje"=>"operationSuccess","data"=>$idVenta];
                 echo json_encode($res);
               }else{
                 //no se localizaron trabajos en esta venta, podemos dar por terminado el proceso
+                mysqli_commit($conexion);
                 $res = ["status"=>"ok","mensaje"=>"operationSuccess","data"=>$idVenta];
                 echo json_encode($res);
               }
@@ -863,21 +607,27 @@ if(!empty($_SESSION['usuarioPOS'])){
               // echo json_encode($res);
             } catch (\Throwable $th) {
               //error al actuaslizar el detalle de ficha
+              mysqli_rollback($conexion);
               $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al procesar el detalle de venta: ".$th];
               echo json_encode($res);
             }
             
           } catch (\Throwable $th) {
             //error al inserta la venta
+            mysqli_rollback($conexion);
             $res = ["status"=>"error","mensaje"=>"Ha ocurrido un error al guardar la venta: ".$th];
             echo json_encode($res);
           }
           
         } catch (\Throwable $th) {
           //error al consultar el numero de ticket
+          mysqli_rollback($conexion);
+          $res = ["status"=>"error","mensaje"=>"Ocurrio un error al consultar el numero de ticket."];
+          echo json_encode($res);
         }
   
       }else{
+        mysqli_rollback($conexion);
         if($cantidadSuperada == 1){
           //la cantidad del inventario no coincide
           $res = ["status"=>"error","mensaje"=>"Las cantidades indicadas superan el inventario actual."];
@@ -889,7 +639,8 @@ if(!empty($_SESSION['usuarioPOS'])){
         }
       }
     }else{
-      $res = ["status"=>"error","mensaje"=>"Sin articulos que procesar."];
+      mysqli_rollback($conexion);
+      $res = ["status"=>"error","mensaje"=>"Sin articulos que procesar.","recargar"=>"si"];
       echo json_encode($res);
     }
 
@@ -1053,14 +804,30 @@ if(!empty($_SESSION['usuarioPOS'])){
               if($mov5->status == "ok"){
                 //depositamos los dineros
                 $saldoTrans = datoEmpresaSesion($usuario,"saldoTransferencia");
-                $saldoTrans = json_decode($saldoEfe)->dato;
+                $saldoTrans = json_decode($saldoTrans)->dato;
 
                 $nuevoSalDigital = $saldoTrans + $montoDig;
                 
                 $updateSalDig = sumaSaldo($nuevoSalDigital,$saldoTrans,$idEmprersa,"saldoTransferencia");
                 $updateSalDig = json_decode($updateSalDig);
                 if($updateSalDig->status == "ok"){
-                  $paso2 = 1;
+                  if($montoRetira > 0){
+                    //tambien sumamos el efectivo retirado al saldo de la empresa
+                    $saldoEfe = datoEmpresaSesion($usuario,"saldoEfectivo");
+                    $saldoEfe = json_decode($saldoEfe)->dato;
+
+                    $nuevoSaldo = $saldoEfe+$montoRetira;
+                    $updateSaldo = sumaSaldo($nuevoSaldo,$saldoEfe,$idEmprersa,"saldoEfectivo");
+                    $updateSaldo = json_decode($updateSaldo);
+                    if($updateSaldo->status == "ok"){
+                      $paso2 = 1;
+                    }else{
+                      $error = "No se actualizo el saldo de la empresa, reportar a soporte.";
+                    }
+                  }else{
+                    //no se retiro efectivo, terminamos el proceso
+                    $paso2 = 1;
+                  }
                 }else{
                   $error = "No fue posible actualizar el saldo digital de la empresa";
                 }
@@ -1205,17 +972,28 @@ if(!empty($_SESSION['usuarioPOS'])){
     // $sql = "SELECT * FROM TRABAJOS WHERE idTrabajo = '$idTrabajo' AND empresaID = '$idEmprersa' AND 
     // sucursalID = '$idSucursal'";
     // Se modifica consulta para poder cobrar los servicios de todas las sucursales
-    $sql = "SELECT * FROM TRABAJOS WHERE idTrabajo = '$idTrabajo' AND empresaID = '$idEmprersa'";
+    $sql = "SELECT * FROM TRABAJOS WHERE idTrabajo = ? AND empresaID = ?";
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) == 1){
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"ii",$idTrabajo,$idEmprersa);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      if(mysqli_num_rows($result) == 1){
         //antes de agregarlo a DETALLEVENTA verificamos que no este ya agregado al carrito
-        $sql2 = "SELECT * FROM DETALLEVENTA WHERE trabajoID = '$idTrabajo'";
+        //un trabajo puede tener un cobro previo por su anticipo, por eso solo se revisan los carritos abiertos
+        $sql2 = "SELECT * FROM DETALLEVENTA WHERE trabajoID = ? AND ventaID IS NULL";
         try {
-          $query2 = mysqli_query($conexion, $sql2);
-          if(mysqli_num_rows($query2) == 0 || mysqli_num_rows($query2) == 1){
+          $query2 = mysqli_prepare($conexion, $sql2);
+          mysqli_stmt_bind_param($query2,"i",$idTrabajo);
+          mysqli_stmt_execute($query2);
+          $result2 = mysqli_stmt_get_result($query2);
+          $fetchTrabajo = mysqli_fetch_assoc($result);
+          if(!empty($fetchTrabajo['fechaCobro'])){
+            //otro usuario ya lo cobro
+            $respuesta = "DataError+-_-+El servicio ya fue cobrado, actualiza la pagina.";
+            echo $respuesta;
+          }elseif(mysqli_num_rows($result2) == 0){
             //no se encuentra agregado ahora lo agregamos a DETALLEVENTA
-            $fetchTrabajo = mysqli_fetch_assoc($query);
             $precioFinal = $fetchTrabajo['costoFinal'];
             $anticipo = $fetchTrabajo['anticipo'];
 
@@ -1225,119 +1003,10 @@ if(!empty($_SESSION['usuarioPOS'])){
             sucursalID,trabajoID) VALUES ('1','$costoFinal','$costoFinal','$usuario','$idSucursal','$idTrabajo')";
             try {
               $query3 = mysqli_query($conexion, $sql3);
-              //se inserto correctamente, ahora, se dice que debemos consultar todos los registros de
-              //DETALLEVENTA que cuenten con el ventaID en nulo
-              $sql4 = "SELECT * FROM DETALLEVENTA WHERE usuarioVenta = '$usuario' AND ventaID IS NULL";
-              try {
-                $query4 = mysqli_query($conexion, $sql4);
-                //como es un metodo para agregar, deben de exisitir registros
-                $contenido = "";
-                $total = 0;
-                $totalArticulos = 0;
-                while($fetch4 = mysqli_fetch_assoc($query4)){
-                  //recorreremos todos los registros
-                  $nombreProd;
-                  $cantidadVenta;
-                  $subTotal;
-                  $idProdVenta;
-                  $cadenaTruncada;
-                  $esServicio;
-                  if($fetch4['articuloID'] != NULL || $fetch4['articuloID']  > 0){
-                    //se trata de un articulo
-                    $idArti = $fetch4['articuloID'];
-                    $sql5 = "SELECT * FROM ARTICULOS WHERE idArticulo = '$idArti'";
-                    $query5 = mysqli_query($conexion, $sql5);
-                    $fetch5 = mysqli_fetch_assoc($query5);
-                    
-                    $nombreProd = $fetch5['nombreArticulo'];
-                    $cantidadVenta = $fetch4['cantidadVenta'];
-                    $subTotal = $cantidadVenta * $fetch4['precioUnitario'];
-                    $total = $total + $subTotal;
-                    $idProdVenta = $fetch4['idDetalleVenta'];
-                    if (strlen($nombreProd) > 20) {
-                      $cadenaTruncada = substr($nombreProd, 0, 20) . "...";
-                    } else {
-                        $cadenaTruncada = $nombreProd;
-                    }
-                    $totalArticulos = $totalArticulos + $cantidadVenta;
-                    // 
-                    $contenido .= "
-                    <tr class='p-1' style='height: 58px;'>
-                      <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-  
-                      <td class='d-flex ' style='height: 58px;'>
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delOneProd($idProdVenta)' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                          <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                        </svg>
-                        
-                        <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' onchange='updateCantProd(this.id)'>
-  
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='addMoreProd($idProdVenta)' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                          <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                        </svg>
-                      </td>
-  
-                      <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-  
-                      <td class='text-center' style='height: 58px;'>
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                          <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                        </svg>
-                      </td>
-                    </tr>";
-                    // 
-                  }else{
-                    //se trata de un servicio
-                    $idTra = $fetch4['trabajoID'];
-                    $sql6 = "SELECT * FROM TRABAJOS WHERE idTrabajo = '$idTra'";
-                    $query6 = mysqli_query($conexion, $sql6);
-                    $fetch6 = mysqli_fetch_assoc($query6);
-
-                    $nombreProd = "Cobro de Servicio";
-                    $cantidadVenta = '1';
-                    $subTotal = $fetch6['costoFinal'];
-                    $anticipo = $fetch6['anticipo'];
-                    $subTotal = $subTotal-$anticipo;
-                    $total = $total + $subTotal;
-                    $idProdVenta = $fetch4['idDetalleVenta'];
-                    $cadenaTruncada = $nombreProd;
-                    $totalArticulos = $totalArticulos + 1;
-                    // 
-                    $contenido .= "
-                    <tr class='p-1' style='height: 58px;'>
-                      <td style='font-size:11px;height: 58px !important;'>$cadenaTruncada</td>
-
-                      <td class='d-flex ' style='height: 58px;'>
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-dash-fill m-2' viewBox='0 0 16 16'>
-                          <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M6.5 7h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1'/>
-                        </svg>
-                        
-                        <input type='text' value='$cantidadVenta' pattern='[0-9]+' id='cantVent$idProdVenta' class='form-control' style='width:60px;' readonly>
-
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' class='bi bi-cart-plus-fill m-2' viewBox='0 0 16 16'>
-                          <path d='M.5 1a.5.5 0 0 0 0 1h1.11l.401 1.607 1.498 7.985A.5.5 0 0 0 4 12h1a2 2 0 1 0 0 4 2 2 0 0 0 0-4h7a2 2 0 1 0 0 4 2 2 0 0 0 0-4h1a.5.5 0 0 0 .491-.408l1.5-8A.5.5 0 0 0 14.5 3H2.89l-.405-1.621A.5.5 0 0 0 2 1zM6 14a1 1 0 1 1-2 0 1 1 0 0 1 2 0m7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 5.5V7h1.5a.5.5 0 0 1 0 1H9v1.5a.5.5 0 0 1-1 0V8H6.5a.5.5 0 0 1 0-1H8V5.5a.5.5 0 0 1 1 0'/>
-                        </svg>
-                      </td>
-
-                      <td style='height: 58px;' id='subTotVenta$idProdVenta' onclick='modPreUnit(this.id)'>$$subTotal</td>
-
-                      <td class='text-center' style='height: 58px;'>
-                        <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='currentColor' onclick='delProd($idProdVenta)' class='bi bi-trash-fill text-danger' viewBox='0 0 16 16'>
-                          <path d='M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5M8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5m3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0'/>
-                        </svg>
-                      </td>
-                    </tr>";
-                    // 
-                  }
-                  
-                }//fin del while
-                $respuesta = "operationSuccess+-_-+".$contenido."+-_-+".$total."+-_-+".$totalArticulos;
-                echo $respuesta;
-              } catch (\Throwable $th) {
-                //error al cosnultar las ventas
-                $respuesta = "DataError+-_-+Ocurrio un error al consultar las ventas ".$th;
-                echo $respuesta;
-              }
+              //se inserto correctamente, regresamos el carrito actualizado
+              $carrito = contenidoCarrito($usuario);
+              $respuesta = "operationSuccess+-_-+".$carrito['contenido']."+-_-+".$carrito['total']."+-_-+".$carrito['totalArti'];
+              echo $respuesta;
             } catch (\Throwable $th) {
               //error al insertar el traajo en DETALLEVENTA
               $respuesta = "DataError+-_-+Ocurrio un error al registrar la venta ".$th;
@@ -1345,7 +1014,7 @@ if(!empty($_SESSION['usuarioPOS'])){
             }
           }else{
             //ya se encuentra agregado, 
-            $respuesta = "DataError+-_-+El servicio ya se encuentra en el carrito.";
+            $respuesta = "DataError+-_-+El servicio ya se encuentra en un carrito de cobro.";
             echo $respuesta;
           }
         } catch (\Throwable $th) {
@@ -1370,12 +1039,15 @@ if(!empty($_SESSION['usuarioPOS'])){
     $detalle = explode("subTotVenta",$auxDetalle);
     $idDetalle = $detalle[1];
 
-    $sql = "SELECT * FROM DETALLEVENTA WHERE idDetalleVenta = '$idDetalle' AND 
-    usuarioVenta = '$usuario'";
+    $sql = "SELECT * FROM DETALLEVENTA WHERE idDetalleVenta = ? AND 
+    usuarioVenta = ? AND ventaID IS NULL";
     try {
-      $query = mysqli_query($conexion, $sql);
-      if(mysqli_num_rows($query) == 1){
-        $fetch = mysqli_fetch_assoc($query);
+      $query = mysqli_prepare($conexion, $sql);
+      mysqli_stmt_bind_param($query,"is",$idDetalle,$usuario);
+      mysqli_stmt_execute($query);
+      $result = mysqli_stmt_get_result($query);
+      if(mysqli_num_rows($result) == 1){
+        $fetch = mysqli_fetch_assoc($result);
         $cantidadActual = $fetch['cantidadVenta'];
         $montoActual = $fetch['precioUnitario'];
 
@@ -1388,11 +1060,13 @@ if(!empty($_SESSION['usuarioPOS'])){
           $porceDesc = floatval($porce);
         }
 
-        $sql2 = "UPDATE DETALLEVENTA SET precioUnitario = '$montoNuevo', 
-        subtotalVenta = '$nuevoSubtotal', descuento = '$porceDesc' WHERE 
-        idDetalleVenta = '$idDetalle' AND usuarioVenta = '$usuario'";
+        $sql2 = "UPDATE DETALLEVENTA SET precioUnitario = ?, 
+        subtotalVenta = ?, descuento = ? WHERE 
+        idDetalleVenta = ? AND usuarioVenta = ? AND ventaID IS NULL";
         try {
-          $query2 = mysqli_query($conexion, $sql2);
+          $query2 = mysqli_prepare($conexion, $sql2);
+          mysqli_stmt_bind_param($query2,"dddis",$montoNuevo,$nuevoSubtotal,$porceDesc,$idDetalle,$usuario);
+          mysqli_stmt_execute($query2);
           //si llega aqui se completo
           $res = ['status'=>'ok','mensaje'=>'operationComplete'];
           echo json_encode($res);

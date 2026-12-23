@@ -16,14 +16,13 @@ btnBuscar.addEventListener('click', function(){
 
     if(envio.status == 200){
       let res = JSON.parse(envio.responseText);
-      console.log(res);
       if(res.status == "ok"){
         if(res.data != "NoData"){
           let tabla = '';
           for (let x = 0; x < res.data.length; x++) {
             let fecha = res.data[x].fechaMov;
-            let prodName = res.data[x].nombreProdMov;
-            let montoUni = res.data[x].precioCompra;
+            let prodName = res.data[x].nombreProdMov || "";
+            let montoUni = res.data[x].precioCompra > 0 ? "$"+res.data[x].precioCompra : "";
             let cantiMov = res.data[x].cantidad;
             let tipoMov = res.data[x].tipoMov;
             let userMov = res.data[x].usuarioMov;
@@ -46,8 +45,8 @@ btnBuscar.addEventListener('click', function(){
           document.getElementById('bodyTableReport').innerHTML = tabla;
         }else{
           //sin datos registrados
-          tabla = `<tr>
-            <td colspan='6' style='text-align:center;' class='fw-bold'>Sin resultados</td>
+          let tabla = `<tr>
+            <td colspan='7' style='text-align:center;' class='fw-bold'>Sin resultados</td>
           </tr>`;
           document.getElementById('bodyTableReport').innerHTML = tabla;
         }
@@ -77,3 +76,6 @@ btnBuscar.addEventListener('click', function(){
     )
   }
 });
+
+//al entrar se muestra la informacion de la fecha inicial
+document.getElementById('btnBuscarMovs').click();

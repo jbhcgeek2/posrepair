@@ -103,7 +103,6 @@ session_start();
                                   $nombreServi = strtoupper($fetch['nombreServicio']);
                                   $modelo = $fetch['tipoDispositivo']." ".$fetch['marca']." ".$fetch['modelo'];
                                   $modelo = strtoupper($modelo);
-                                  $cantidad = $fetch['cantidad'];
                                   $idTrabajo = $fetch['idTrabajo'];
                                   $costo = $fetch['costoFinal'];
                                   $fechaTermino = $fetch['fechaTermino'];
@@ -184,7 +183,8 @@ session_start();
     <!-- Page Specific JS -->
     <script src="assets/js/app.js"></script> 
     <script src="assets/js/swetAlert.js"></script>
-    <script src="assets/js/trabajosRealizados.js"></script>
+    <script src="assets/plugins/chart.js/chart.min.js"></script> 
+    <script src="assets/js/trabajosRealizados.js?v=2"></script>
     <script src="assets/js/validaDispositivo.js"></script>
 </body>
 </html> 

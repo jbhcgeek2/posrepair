@@ -18,26 +18,37 @@ btnBuscar.addEventListener('click', function(){
 
     if(envio.status == 200){
       let res = JSON.parse(envio.responseText);
-      console.log(res);
 
       let texto = "Se muestran los articulos vendidos del "+fechaIni+" al "+fechaFin;
       document.getElementById('tituloFiltro').innerHTML = texto;
       if(res.status == "ok"){
         if(res.data.length > 0){
           let conTabla = "";
+          let totalVendidos = 0;
+          let totalImporte = 0;
+          let formato = {minimumFractionDigits:2,maximumFractionDigits:2};
           for (let i = 0; i < res.data.length; i++) {
             let nombre = res.data[i].nombreArticulo;
             let cantidadProd = res.data[i].vendidos;
+            let importe = parseFloat(res.data[i].importe || 0);
+            totalVendidos += parseInt(cantidadProd);
+            totalImporte += importe;
             conTabla += `<tr>
               <td>${nombre}</td>
               <td>${cantidadProd}</td>
+              <td>$${importe.toLocaleString('en-US',formato)}</td>
             </tr>`;
           }//fin del for
+          conTabla += `<tr class='fw-bold'>
+            <td style='text-align:right'>Total</td>
+            <td>${totalVendidos}</td>
+            <td>$${totalImporte.toLocaleString('en-US',formato)}</td>
+          </tr>`;
 
           document.getElementById('bodyTableReport').innerHTML = conTabla;
         }else{
           //sin resultados
-          let tabla = `<tr><td colspan="2">SIN RESULTADOS</td></tr>`;
+          let tabla = `<tr><td colspan="3">SIN RESULTADOS</td></tr>`;
           document.getElementById('bodyTableReport').innerHTML = tabla;
         }
       }else{
@@ -64,3 +75,6 @@ btnBuscar.addEventListener('click', function(){
     )
   }
 })
+
+//al entrar se muestra la informacion de la fecha inicial
+document.getElementById('btnBuscarVendidos').click();

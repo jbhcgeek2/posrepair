@@ -293,6 +293,99 @@
         $res = ['status'=>'error','mensaje'=>'Ha ocurrido un error al actualizar el trabajo: '.$th];
         echo json_encode($res);
       }
+    }elseif(!empty($_POST['paginaTrabajos'])){
+      //listado paginado de trabajos con filtros, se usa en verTrabajos.php
+      $pagina = intval($_POST['paginaTrabajos']);
+      $porPagina = 20;
+      $folio = trim($_POST['folioTrabajo'] ?? "");
+      $estatus = $_POST['estatusTrabajo'] ?? "";
+      $cliente = trim($_POST['clienteTrabajoBus'] ?? "");
+      $sucursalBus = $_POST['sucursalTrabajo'] ?? "";
+      $tipoFecha = $_POST['tipoFecha'] ?? "";
+      $fechaIni = $_POST['fechaIniTra'] ?? "";
+      $fechaFin = $_POST['fechaFinTra'] ?? "";
+
+      //los nombres de los campos son fijos, los valores siempre se mandan en el bind
+      $camposFecha = ["registro"=>"a.fechaTrabajo","entrega"=>"a.fechaEntrega",
+      "termino"=>"a.fechaTermino","cobro"=>"a.fechaCobro"];
+      $campoFecha = $camposFecha[$tipoFecha] ?? "a.fechaTrabajo";
+
+      $filtros = "a.empresaID = ?";
+      $tipos = "i";
+      $valores = [$idEmpresaSesion];
+
+      if($folio != ""){
+        //el folio es unico por empresa, se ignora el estatus para que siempre lo encuentre
+        $filtros .= " AND a.numTrabajo = ?";
+        $tipos .= "s";
+        $valores[] = ltrim($folio,"0#");
+      }elseif($estatus == "pendientes"){
+        $filtros .= " AND a.estatusTrabajo IN ('En Proceso','En Espera')";
+      }elseif($estatus == "porCobrar"){
+        $filtros .= " AND a.estatusTrabajo = 'Finalizado' AND a.fechaCobro IS NULL";
+      }elseif($estatus != ""){
+        $filtros .= " AND a.estatusTrabajo = ?";
+        $tipos .= "s";
+        $valores[] = $estatus;
+      }
+      if($cliente != ""){
+        $filtros .= " AND (b.nombreCliente LIKE ? OR b.telefonoCliente LIKE ? OR CONCAT(a.marca,' ',a.modelo) LIKE ?)";
+        $tipos .= "sss";
+        $clienteLike = "%".$cliente."%";
+        array_push($valores,$clienteLike,$clienteLike,$clienteLike);
+      }
+      if($sucursalBus > 0){
+        $filtros .= " AND a.sucursalID = ?";
+        $tipos .= "i";
+        $valores[] = $sucursalBus;
+      }
+      if($fechaIni != ""){
+        $filtros .= " AND $campoFecha >= ?";
+        $tipos .= "s";
+        $valores[] = $fechaIni;
+      }
+      if($fechaFin != ""){
+        $filtros .= " AND $campoFecha <= ?";
+        $tipos .= "s";
+        $valores[] = $fechaFin;
+      }
+
+      try {
+        $sql = "SELECT COUNT(*) AS totalTrabajos FROM TRABAJOS a LEFT JOIN CLIENTES b ON a.clienteID = b.idClientes 
+        LEFT JOIN SERVICIOS c ON a.servicioID = c.idServicio WHERE $filtros";
+        $query = mysqli_prepare($conexion, $sql);
+        mysqli_stmt_bind_param($query,$tipos,...$valores);
+        mysqli_stmt_execute($query);
+        $result = mysqli_stmt_get_result($query);
+        $fetch = mysqli_fetch_assoc($result);
+        $totalTrabajos = $fetch['totalTrabajos'];
+        $totalPaginas = max(1,ceil($totalTrabajos / $porPagina));
+        $pagina = min(max(1,$pagina),$totalPaginas);
+        $inicio = ($pagina - 1) * $porPagina;
+
+        $sql2 = "SELECT a.idTrabajo,a.numTrabajo,a.fechaTrabajo,a.fechaEntrega,a.estatusTrabajo,a.fechaCobro,
+        a.tipoDispositivo,a.marca,a.modelo,b.nombreCliente,b.telefonoCliente,c.nombreServicio,d.nombreSuc 
+        FROM TRABAJOS a LEFT JOIN CLIENTES b ON a.clienteID = b.idClientes 
+        LEFT JOIN SERVICIOS c ON a.servicioID = c.idServicio LEFT JOIN SUCURSALES d ON a.sucursalID = d.idSucursal 
+        WHERE $filtros ORDER BY CAST(a.numTrabajo AS UNSIGNED) DESC, a.idTrabajo DESC LIMIT ?,?";
+        $tipos2 = $tipos."ii";
+        $valores2 = $valores;
+        array_push($valores2,$inicio,$porPagina);
+        $query2 = mysqli_prepare($conexion, $sql2);
+        mysqli_stmt_bind_param($query2,$tipos2,...$valores2);
+        mysqli_stmt_execute($query2);
+        $result2 = mysqli_stmt_get_result($query2);
+        $datos = [];
+        while($fetch2 = mysqli_fetch_assoc($result2)){
+          $datos[] = $fetch2;
+        }//fin del while
+        $res = ['status'=>'ok','data'=>$datos,'total'=>$totalTrabajos,'pagina'=>$pagina,
+        'paginas'=>$totalPaginas,'mensaje'=>'operationComplete'];
+        echo json_encode($res);
+      } catch (\Throwable $th) {
+        $res = ['status'=>'error','mensaje'=>'Ocurrio un error al consultar los trabajos.'];
+        echo json_encode($res);
+      }
     }elseif(!empty($_POST['estatusBusqueda'])){
       //seccion para buscar trabajos por el estatus y nombre
       $estatus = $_POST['estatusBusqueda'];
